@@ -199,10 +199,7 @@ function httpGetBuffer(urlStr, timeoutMs = 4500) {
 let cachedSnapshot = null;
 let cachedSnapshotAt = 0;
 
-async function fetchLiveSnapshot() {
-  if (cachedSnapshot && Date.now() - cachedSnapshotAt < 1500) {
-    return cachedSnapshot;
-  }
+async function refreshSnapshotNow() {
   try {
     const buf = await httpGetBuffer(CAM.snapshotUrl, 4000);
     if (buf.length > 512) {
@@ -217,7 +214,19 @@ async function fetchLiveSnapshot() {
     cachedSnapshotAt = Date.now();
     return res.body;
   }
-  if (cachedSnapshot) return cachedSnapshot;
+  return cachedSnapshot;
+}
+
+// Keep a warm snapshot ready in memory so Apple Home tile requests resolve in <15ms
+setInterval(() => { refreshSnapshotNow().catch(() => {}); }, 5000);
+refreshSnapshotNow().catch(() => {});
+
+async function fetchLiveSnapshot() {
+  if (cachedSnapshot && Date.now() - cachedSnapshotAt < 8000) {
+    return cachedSnapshot;
+  }
+  const fresh = await refreshSnapshotNow();
+  if (fresh) return fresh;
   throw new Error("Snapshot unavailable");
 }
 
@@ -477,9 +486,11 @@ class OmniSightStreamingDelegate {
       const aBr = request.audio.max_bit_rate || 24;
 
       // Pure -vcodec copy from Pi 3 zero-latency Baseline H.264 stream + low-delay Opus audio!
+      // Note: Do NOT bind audioReturnPort on outgoing srtp:// because talkbackProc owns it for return audio.
       const args = [
         "-hide_banner", "-loglevel", "warning",
         "-fflags", "nobuffer", "-flags", "low_delay",
+        "-probesize", "256k", "-analyzeduration", "250000",
         "-rtsp_transport", "tcp",
         "-i", CAM.rtspUrl,
         "-map", "0:v:0",
@@ -489,7 +500,7 @@ class OmniSightStreamingDelegate {
         "-f", "rtp",
         "-srtp_out_suite", "AES_CM_128_HMAC_SHA1_80",
         "-srtp_out_params", videoKey,
-        `srtp://${info.address}:${info.videoPort}?rtcpport=${info.videoPort}&localrtcpport=${info.videoReturnPort}&pkt_size=1316`,
+        `srtp://${info.address}:${info.videoPort}?rtcpport=${info.videoPort}&pkt_size=1316`,
         "-map", "0:a:0?",
         "-acodec", "libopus",
         "-application", "lowdelay",
@@ -501,7 +512,7 @@ class OmniSightStreamingDelegate {
         "-f", "rtp",
         "-srtp_out_suite", "AES_CM_128_HMAC_SHA1_80",
         "-srtp_out_params", audioKey,
-        `srtp://${info.address}:${info.audioPort}?rtcpport=${info.audioPort}&localrtcpport=${info.audioReturnPort}&pkt_size=188`,
+        `srtp://${info.address}:${info.audioPort}?rtcpport=${info.audioPort}&pkt_size=188`,
       ];
 
       const proc = spawn(FFMPEG_BIN, args, { stdio: ["ignore", "ignore", "pipe"] });
