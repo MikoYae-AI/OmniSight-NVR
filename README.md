@@ -21,6 +21,10 @@ Whether you are running **analog CCTV cameras** wired via coaxial BNC cables int
 
 ## ⚡ Key Highlights
 
+- **🔐 Multi-Account Gate & Smart Tunnel Routing**: Owner sign-in automatically routes to your dedicated Raspberry Pi / local relay tunnel, while other accounts remain isolated and choose their own Cloudflare tunnel, custom LAN IP hub, or standalone browser mode.
+- **⚡ True Live Chunked MJPEG Streaming**: HTTP/1.1 chunked multipart streaming with a browser-native `ReadableStream` decoder and stall watchdog keeps video moving smoothly in real time across both local LAN and Cloudflare Edge tunnels.
+- **🍓 Best-Practice Dedicated Local Tunnel Machine**: Run a low-power local device (such as a Raspberry Pi 3) purely as a lightweight local tunnel relay (`scripts/tunnel_only.sh` + `deploy/omnisight-tunnel.service`) — zero FFmpeg/transcoding load on the Pi while keeping your LAN cameras reachable remotely.
+- **📡 Upcoming 4G/5G Cellular Camera Support (In Progress)**: We are actively working to bring standalone 4G/5G SIM-based cellular cameras (behind carrier-grade NAT / CGNAT) into OmniSight-NVR alongside Wi-Fi and wired CCTV cameras.
 - ** Apple Cupertino Aesthetic**: Designed with San Francisco typography, frosted glassmorphism (`backdrop-filter: blur(28px)`), refined segmented matrix controls, and Apple Home-inspired camera cards.
 - ** OpenIPC Community Firmware Directory**: Direct firmware discovery and guides for **OpenIPC** (openipc.org) and **Thingino**. Replace closed-source Chinese camera firmware on HiSilicon, Xiongmai XM530, Ingenic T31, and SigmaStar chips with 100% open-source Linux, WebRTC video, and root SSH.
 - **⚙️ Zero-IE / Zero-Edge Direct Camera Control**: Change hardware parameters (reboot, day/night IR-cut filter, time sync, OSD rename) directly via native HTTP ISAPI & CGI commands without ever launching Microsoft Edge or Internet Explorer.
@@ -429,6 +433,21 @@ curl -s -H "Authorization: Bearer <token>" http://localhost:8080/api/cameras/<id
 
 ## 🌐 Remote Access & Multi-Network Setup (Connecting From Outside Home)
 
+> **⭐ Best Practice — Use a Dedicated Local Machine as Your Local Tunnel Relay:**
+> For the most reliable, lowest-latency, and lowest-wattage setup, **it is best to have a dedicated local machine on your home network act purely as a local tunnel** (for example, an old Raspberry Pi 3, Raspberry Pi Zero 2 W, or mini PC).
+>
+> Instead of running heavy FFmpeg video transcoding on a low-power/low-wattage Raspberry Pi, let your main NVR host handle video decoding while the local tunnel machine runs **only** [`scripts/tunnel_only.sh`](scripts/tunnel_only.sh) (`deploy/omnisight-tunnel.service`):
+> - Forwards both a zero-CPU LAN TCP relay (`:8080`) and an outbound Cloudflare Tunnel directly to your NVR hub.
+> - Consumes ~35 MB RAM and minimal wattage — safe even on constrained power supplies.
+> - Auto-syncs the active tunnel URL to `data/active_tunnel.json` on reboot so your owner account reconnects automatically with zero router port forwarding.
+>
+> ```bash
+> # On your dedicated local tunnel machine (e.g. Raspberry Pi):
+> sudo cp deploy/omnisight-tunnel.service /etc/systemd/system/omnisight-tunnel.service
+> # Set OMNISIGHT_RELAY_IP (your Pi's LAN IP) and OMNISIGHT_TARGET_HOST (your NVR host IP)
+> sudo systemctl daemon-reload && sudo systemctl enable --now omnisight-tunnel
+> ```
+
 When you are away from home or connected to a different Wi-Fi network (cellular, work Wi-Fi, etc.), direct local IP addresses (like `192.168.1.x`) are unreachable. Here are the **3 best ways** to access your home OmniSight-NVR hub and cameras remotely:
 
 ---
@@ -467,6 +486,19 @@ Direct router port forwarding allows direct connection to your home public IP:
 1. **Configure DDNS**: Use a provider like No-IP or DuckDNS to map your home WAN IP to a hostname (e.g., `myhome.duckdns.org`).
 2. **Port Forwarding**: In your home router settings, forward WAN port `8080` (or a custom high port like `8443`) to your local NVR server IP (`192.168.1.x:8080`).
 3. **Security Precaution**: Ensure OmniSight-NVR session authentication is enabled and use strong passwords when exposing ports directly to the public internet.
+
+---
+
+## 📶 Roadmap: 4G / 5G Standalone Cellular Cameras (Work in Progress)
+
+Today, OmniSight-NVR excels at unifying **LAN IP cameras, Wi-Fi cameras, and wired BNC coaxial DVRs** through a local hub or local tunnel machine.
+
+**We are actively working on making other 4G/5G cellular cameras work with this project as well** — including solar and remote SIM-card security cameras that operate exclusively over mobile carrier networks (behind CGNAT with no home Wi-Fi or local LAN IP). Planned integration paths include:
+- Outbound **RTMP / RTSP push ingestion** directly into your OmniSight relay/hub so 4G/5G cameras can push streams out from behind carrier NAT.
+- **P2P / Cloud bridge & TUTK/V380/Yoosee 4G camera adapters** for popular cellular camera chipsets.
+- Lightweight **WireGuard / Tailscale cellular gateway profiles** for 4G/5G routers and field deployments.
+
+Contributions, packet captures, and hardware testing for 4G/5G camera models are very welcome!
 
 ---
 

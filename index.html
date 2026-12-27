@@ -9,13 +9,139 @@
   <meta name="theme-color" content="#000000">
   <meta name="description" content="OmniSight is a local-first surveillance dashboard for bringing IP cameras and DVRs into one clear, private view.">
   <title>OmniSight NVR — Every angle, in view</title>
-  <link rel="stylesheet" href="./static/css/style.css?v=2.4.0">
-  <link rel="stylesheet" href="./static/css/refined.css?v=2.4.0">
+  <link rel="stylesheet" href="./static/css/style.css?v=3.0.0">
+  <link rel="stylesheet" href="./static/css/refined.css?v=3.0.0">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js" defer></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js" defer></script>
 </head>
 <body class="theme-field">
+  <!-- FULLSCREEN GATE 1: Account Sign-In / Registration (Remake 3.0) -->
+  <div class="gate-overlay hidden" id="accountGateOverlay" role="dialog" aria-modal="true" aria-labelledby="accountGateTitle">
+    <div class="gate-ambient" aria-hidden="true"></div>
+    <div class="gate-card">
+      <div class="gate-brand">
+        <div class="gate-emblem">
+          <svg class="brand-mark" viewBox="0 0 36 36" aria-hidden="true">
+            <path d="M12 6H7a1 1 0 0 0-1 1v5M24 6h5a1 1 0 0 1 1 1v5M30 24v5a1 1 0 0 1-1 1h-5M12 30H7a1 1 0 0 1-1-1v-5" />
+            <circle cx="18" cy="18" r="5.5" />
+            <circle class="brand-mark-core" cx="18" cy="18" r="1.7" />
+          </svg>
+        </div>
+        <div>
+          <h2 id="accountGateTitle" class="gate-title">OMNISIGHT <span>NVR</span></h2>
+          <p class="gate-subtitle">Private Multi-Account Surveillance &amp; Tunnel Hub</p>
+        </div>
+      </div>
+
+      <div class="gate-tabs" role="tablist">
+        <button type="button" class="gate-tab active" id="tabGateSignIn" role="tab" aria-selected="true">Sign In</button>
+        <button type="button" class="gate-tab" id="tabGateSignUp" role="tab" aria-selected="false">Create Account</button>
+      </div>
+
+      <div class="auth-alert hidden" id="accountGateAlert"></div>
+
+      <!-- Sign In Form -->
+      <form id="accountSignInForm" class="gate-form">
+        <div class="form-group">
+          <label for="gateUsername">Account Username or Email</label>
+          <input type="text" id="gateUsername" required autocomplete="username" placeholder="Enter your username or email">
+        </div>
+        <div class="form-group">
+          <label for="gatePassword">Password</label>
+          <input type="password" id="gatePassword" required autocomplete="current-password" placeholder="••••••••">
+        </div>
+        <label class="gate-remember">
+          <input type="checkbox" id="gateRemember" checked>
+          <span>Keep me signed in on this browser</span>
+        </label>
+        <button type="submit" class="btn-gate-primary" id="btnGateSignIn">
+          <span>Sign In &amp; Continue</span>
+        </button>
+        <div class="gate-routing-note">
+          <span class="gate-note-dot"></span>
+          <span><strong>Smart Tunnel Routing:</strong> Owner sign-in automatically binds to the Raspberry Pi tunnel. Other accounts pick their own tunnel on the next screen.</span>
+        </div>
+      </form>
+
+      <!-- Create Account Form -->
+      <form id="accountSignUpForm" class="gate-form hidden">
+        <div class="form-group">
+          <label for="gateNewUsername">Choose Username</label>
+          <input type="text" id="gateNewUsername" required autocomplete="username" placeholder="e.g. alex_home">
+        </div>
+        <div class="form-group">
+          <label for="gateNewPassword">Create Password</label>
+          <input type="password" id="gateNewPassword" required autocomplete="new-password" minlength="4" placeholder="Minimum 4 characters">
+        </div>
+        <div class="form-group">
+          <label for="gateNewPasswordConfirm">Confirm Password</label>
+          <input type="password" id="gateNewPasswordConfirm" required autocomplete="new-password" minlength="4" placeholder="Re-enter password">
+        </div>
+        <button type="submit" class="btn-gate-primary" id="btnGateSignUp">
+          <span>Create Account &amp; Select Tunnel</span>
+        </button>
+        <div class="gate-routing-note">
+          <span class="gate-note-dot user-dot"></span>
+          <span>Standard accounts are isolated per user — after registration, you choose which hub or tunnel URL to connect to.</span>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- FULLSCREEN GATE 2: Per-User Tunnel Selector (for non-owner accounts & manual switching) -->
+  <div class="gate-overlay hidden" id="tunnelSelectorOverlay" role="dialog" aria-modal="true" aria-labelledby="tunnelSelectorTitle">
+    <div class="gate-ambient" aria-hidden="true"></div>
+    <div class="gate-card gate-card-wide">
+      <div class="gate-top-row">
+        <div>
+          <span class="gate-kicker" id="tsAccountSummary">ACCOUNT · STANDARD USER</span>
+          <h2 id="tunnelSelectorTitle" class="gate-title-sm">Select Your Tunnel</h2>
+          <p class="gate-subtitle">Choose how your account connects to a surveillance hub. Your selection is saved privately for your account.</p>
+        </div>
+        <button type="button" class="btn-action btn-ghost" id="btnTsClose" title="Return to Dashboard">✕</button>
+      </div>
+
+      <div class="auth-alert hidden" id="tsAlert"></div>
+
+      <div class="tunnel-mode-grid" id="tunnelModeGrid">
+        <button type="button" class="tunnel-mode-card active" data-tunnel-mode="cloudflare">
+          <span class="tm-icon">☁️</span>
+          <strong class="tm-title">Cloudflare / HTTPS Tunnel</strong>
+          <span class="tm-desc">Connect from anywhere via an HTTPS tunnel URL (<code>https://xxxx.trycloudflare.com</code> or custom domain).</span>
+        </button>
+        <button type="button" class="tunnel-mode-card" data-tunnel-mode="lan">
+          <span class="tm-icon">🏠</span>
+          <strong class="tm-title">LAN / Custom IP Hub</strong>
+          <span class="tm-desc">Connect directly to your own local server, Raspberry Pi, or VPN IP (<code>http://192.168.x.x:8080</code>).</span>
+        </button>
+        <button type="button" class="tunnel-mode-card" data-tunnel-mode="standalone">
+          <span class="tm-icon">🌐</span>
+          <strong class="tm-title">Standalone Browser Mode</strong>
+          <span class="tm-desc">No backend tunnel required — use local browser storage, LAN camera discovery, and demo feeds.</span>
+        </button>
+      </div>
+
+      <div class="ts-url-panel" id="tsUrlPanel">
+        <div class="form-group" style="margin-bottom: 10px;">
+          <label for="tsCustomUrlInput" id="tsUrlLabel">Tunnel / Hub URL</label>
+          <div class="ts-input-row">
+            <input type="text" id="tsCustomUrlInput" placeholder="https://your-tunnel.trycloudflare.com" style="font-family: monospace;">
+            <button type="button" class="btn-action btn-secondary" id="btnTsTestConnection">Test</button>
+          </div>
+          <span class="ts-probe-result" id="tsProbeResult"></span>
+        </div>
+      </div>
+
+      <div class="gate-footer-actions">
+        <button type="button" class="btn-action btn-ghost" id="btnTsSwitchAccount">← Switch Account</button>
+        <button type="button" class="btn-gate-primary btn-gate-inline" id="btnTsConnect">
+          <span>Connect &amp; Open Matrix</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <div class="app-container">
     <!-- Navigation / Top Bar -->
     <header class="top-nav">
@@ -56,12 +182,14 @@
         <!-- User Security & Auth Controls -->
         <div class="auth-controls" id="authControls">
           <button class="btn-action btn-secondary" id="btnLoginNav">
-            <span class="icon">🔒</span> Login
+            <span class="icon">🔒</span> Sign In
           </button>
           <div class="user-menu hidden" id="userMenu">
-            <span class="user-badge" id="currentUserDisplay">👤 Admin</span>
+            <span class="user-badge" id="currentUserDisplay">👤 Guest</span>
+            <button type="button" class="route-pill hidden" id="activeTunnelRoutePill" title="Active Tunnel Route">🔀 Select Tunnel</button>
+            <button type="button" class="btn-action btn-ghost" id="btnSwitchTunnelNav" title="Switch or Configure Tunnel">🔀 Tunnel</button>
             <button class="btn-action btn-ghost" id="btnChangePassNav" title="Change Account Password">🔑 Password</button>
-            <button class="btn-action btn-danger-sm" id="btnLogoutNav" title="Sign Out">Logout</button>
+            <button class="btn-action btn-danger-sm" id="btnLogoutNav" title="Sign Out">Sign Out</button>
           </div>
         </div>
 
@@ -111,9 +239,9 @@
       <div class="hero-copy">
         <p class="hero-kicker"><span class="hero-kicker-mark" aria-hidden="true"></span>  OMNISIGHT DIRECTORY <span class="hero-kicker-divider">/</span> 24/7 HIGH-RES 1080P SENTRY</p>
         <h2 id="dashboardTitle">Every angle, <em>in view.</em></h2>
-        <p class="hero-description">Engineered for continuous 24/7 1080p High-Res surveillance across Tailscale MagicDNS, Cloudflare Edge, and native Internet Explorer / ActiveX.</p>
+        <p class="hero-description">Multi-account surveillance matrix with automatic owner Raspberry Pi tunnel routing, per-user custom tunnel selection, and Zero-IE hardware control.</p>
         <div class="apple-directory-bar" aria-label="OmniSight NVR Directory">
-          <a class="dir-pill dir-pill-tailscale" id="heroTailscaleDirLink" href="http://hp250.tailccebcc.ts.net:8080/OmniSight-NVR/" target="_blank" rel="noopener" title="Open OmniSight-NVR Directory on Tailscale MagicDNS">🌐 hp250.tailccebcc.ts.net/OmniSight-NVR/</a>
+          <a class="dir-pill dir-pill-tailscale hidden" id="heroTailscaleDirLink" href="http://192.168.1.7:8080/OmniSight-NVR/" target="_blank" rel="noopener" title="Open OmniSight-NVR on Pi Relay IP">🍓 Pi Relay · 192.168.1.7:8080</a>
           <button type="button" class="dir-pill dir-pill-ie" onclick="if(typeof openCameraIePortal==='function'){openCameraIePortal('cam-hikvision-13');}else{window.location.href='/api/cameras/cam-hikvision-13/ie-portal';}" title="Launch Internet Explorer / Edge IE Mode & WebComponents ActiveX Portal">🪟 IE / ActiveX Portal</button>
           <a class="dir-pill" href="/api/cameras/cam-hikvision-13/ie-plugin" download="WebComponents.exe" title="Download official Hikvision WebComponents.exe ActiveX installer">⬇ WebComponents.exe</a>
           <span class="dir-pill dir-pill-24x7" title="24/7 Continuous Full HD 1920x1080 Hardware Monitoring Active">🟢 24/7 1080p High-Res Active</span>
@@ -239,7 +367,7 @@
             Authenticate & Access Matrix
           </button>
         </div>
-        <span class="auth-hint">Default hub credentials: <code>admin</code> / <code>admin123</code></span>
+        <span class="auth-hint">Sign in with your hub account credentials.</span>
       </form>
     </div>
   </div>
@@ -288,12 +416,12 @@
 
         <div class="form-group">
           <label for="googleUserEmail">Google / Gmail Address</label>
-          <input type="email" id="googleUserEmail" name="email" required placeholder="nimuthumethsenganegoda@gmail.com" value="nimuthumethsenganegoda@gmail.com" autocomplete="email">
+          <input type="email" id="googleUserEmail" name="email" required placeholder="you@gmail.com" autocomplete="email">
         </div>
 
         <div class="form-group">
           <label for="googleUserName">Display Name</label>
-          <input type="text" id="googleUserName" name="name" placeholder="Nimuthu" value="Nimuthu">
+          <input type="text" id="googleUserName" name="name" placeholder="Your Name">
         </div>
 
         <div class="modal-footer" style="margin-top: 14px;">
@@ -383,17 +511,11 @@
           </div>
 
           <div class="form-group" style="margin-bottom: 4px;">
-            <label style="font-size: 11px; color: var(--text-muted);">Hub URL (LAN IP, Tailscale MagicDNS <code>hp250.tailccebcc.ts.net</code>, or https tunnel)</label>
-            <input type="text" id="hubConnectorUrlInput" placeholder="http://hp250.tailccebcc.ts.net:8080  ·  https://hp250.tailccebcc.ts.net" style="font-family: monospace; font-size: 12px; padding: 8px 12px; width: 100%;">
+            <label style="font-size: 11px; color: var(--text-muted);">Hub URL (Pi Relay IP <code>192.168.1.7:8080</code> or Cloudflare HTTPS tunnel)</label>
+            <input type="text" id="hubConnectorUrlInput" placeholder="http://192.168.1.7:8080  ·  https://xxxx.trycloudflare.com" style="font-family: monospace; font-size: 12px; padding: 8px 12px; width: 100%;">
             <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px;">
-              <button type="button" class="btn-action btn-secondary" id="btnPresetTailscaleHttp" style="font-size: 11px; padding: 4px 10px;">
-                🟣 Tailscale HTTP (hp250.tailccebcc.ts.net:8080)
-              </button>
-              <button type="button" class="btn-action btn-secondary" id="btnPresetTailscaleHttps" style="font-size: 11px; padding: 4px 10px;">
-                🔒 Tailscale HTTPS (hp250.tailccebcc.ts.net)
-              </button>
               <button type="button" class="btn-action btn-secondary" id="btnPresetLanHub" style="font-size: 11px; padding: 4px 10px;">
-                🏠 Local LAN (192.168.1.63:8080)
+                🍓 Pi Relay IP (192.168.1.7:8080)
               </button>
             </div>
           </div>
@@ -527,12 +649,12 @@
 
           <div style="display: flex; flex-direction: column; gap: 6px; font-size: 11px; color: var(--text-secondary); padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.06);">
             <div style="display: flex; justify-content: space-between; align-items: center;">
-              <span>Tailscale Domain: <a href="http://hp250.tailccebcc.ts.net:8080" target="_blank" rel="noopener" id="cloudTailscaleDomainLink" style="color: #bf5af2; font-family: monospace; font-weight: 600;">http://hp250.tailccebcc.ts.net:8080</a></span>
-              <code id="cloudTailscaleIp" style="color: #bf5af2;">100.66.23.119:8080</code>
+              <span>Pi Relay IP: <a href="http://192.168.1.7:8080" target="_blank" rel="noopener" id="cloudTailscaleDomainLink" style="color: var(--apple-blue); font-family: monospace; font-weight: 600;">http://192.168.1.7:8080</a></span>
+              <code id="cloudTailscaleIp" style="color: var(--apple-blue);">192.168.1.7:8080</code>
             </div>
             <div style="display: flex; justify-content: space-between; align-items: center;">
-              <span>Local LAN Hub: <code id="cloudLanIp" style="color: var(--apple-blue);">http://192.168.1.63:8080</code></span>
-              <a href="https://hp250.tailccebcc.ts.net" target="_blank" rel="noopener" style="color: var(--accent-green); font-family: monospace;">https://hp250.tailccebcc.ts.net</a>
+              <span>Local LAN Hub: <code id="cloudLanIp" style="color: var(--apple-blue);">http://192.168.1.7:8080</code></span>
+              <a href="http://192.168.1.7:8080/OmniSight-NVR/" target="_blank" rel="noopener" style="color: var(--accent-green); font-family: monospace;">192.168.1.7:8080/OmniSight-NVR/</a>
             </div>
           </div>
         </div>
@@ -1412,6 +1534,6 @@
       }
     })();
   </script>
-  <script src="./static/js/app.js?v=2.4.0"></script>
+  <script src="./static/js/app.js?v=3.0.0"></script>
 </body>
 </html>
