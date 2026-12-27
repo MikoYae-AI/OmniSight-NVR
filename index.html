@@ -11,7 +11,7 @@
   <title>OmniSight NVR — Every angle, in view</title>
   <link rel="stylesheet" href="./static/css/style.css?v=5.0.0">
   <link rel="stylesheet" href="./static/css/refined.css?v=5.0.0">
-  <link rel="stylesheet" href="./static/css/vms.css?v=5.1.0">
+  <link rel="stylesheet" href="./static/css/vms.css?v=6.0.0">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js" defer></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js" defer></script>
@@ -658,6 +658,13 @@
 
                 <!-- TAB 5: IMAGE -->
                 <div class="config-pane hidden" id="cfgPane-image">
+                  <div class="cfg-live-preview-box">
+                    <img id="cfgLivePreviewImg" src="" alt="Live Image Preview">
+                    <div class="cfg-live-preview-bar">
+                      <span id="cfgLivePreviewLabel">LIVE IMAGE PREVIEW</span>
+                      <button type="button" class="btn-action btn-secondary" id="btnCfgRefreshPreview" style="height:26px;font-size:11px;padding:0 10px;">Refresh Frame</button>
+                    </div>
+                  </div>
                   <div class="config-grid-2">
                     <div class="config-field">
                       <label for="cfgImgBrightness">Brightness</label>
@@ -2241,6 +2248,6 @@
       }
     })();
   </script>
-  <script src="./static/js/app.js?v=5.2.0"></script>
+  <script src="./static/js/app.js?v=6.0.0"></script>
 </body>
 </html>

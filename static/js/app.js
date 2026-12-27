@@ -3175,26 +3175,38 @@ function renderGrid() {
           <span class="cam-status-dot" id="statusDot-${safeId}" title="Live camera status"></span>
           <span class="cam-name" title="${safeName}">${safeName}</span>
           <span class="vendor-tag ${vendorClass}">${escapeHtml(cam.vendor || "CAM")}</span>
-          ${isIeMode ? `<span class="badge-legacy" style="background: rgba(10, 132, 255, 0.22); color: #5ac8fa; border-color: rgba(10, 132, 255, 0.45);" title="Internet Explorer / WebComponents ActiveX Mode Enabled">IE / ACTIVEX</span>` : (isLegacy ? `<span class="badge-legacy" title="Works with IE ActiveX or HTML5 snapshot polling">IE / SNAP</span>` : '')}
         </div>
         <div class="card-actions">
-          <button class="btn-icon" title="Rotate Camera View (Straighten)" onclick="cycleCameraRotation('${safeId}')">🔄</button>
-          <button class="btn-icon" id="btnAudio-${safeId}" title="Listen / Microphone (Two-Way Audio)" onclick="toggleCameraAudio('${safeId}')">🔊</button>
-          <button class="btn-icon ${isIeMode ? 'active' : ''}" id="btnCardIe-${safeId}" title="Toggle Inline IE / WebComponents ActiveX Mode (Shift+Click for full window)" onclick="toggleCameraIeInline('${safeId}', event)">🪟</button>
-          <button class="btn-icon" title="Maximize View" onclick="toggleFocus('${safeId}')">⛶</button>
-          <button class="btn-icon" title="Take Snapshot" onclick="captureSnapshot('${safeId}', '${safeName}')">📷</button>
-          ${cam.ptz ? `<button class="btn-icon" title="PTZ Controls" onclick="openPtz('${safeId}', '${safeName}')">🎮</button>` : ''}
-          <button class="btn-icon" title="Edit Camera" onclick="openEditCameraModal('${safeId}')">⚙️</button>
-          <button class="btn-icon" title="Delete Camera" onclick="deleteCamera('${safeId}')">🗑️</button>
+          <button class="btn-icon vms-card-icon" title="Rotate View (0°/90°/180°/270°)" onclick="cycleCameraRotation('${safeId}')">
+            <svg class="ui-svg" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+          </button>
+          <button class="btn-icon vms-card-icon" id="btnAudio-${safeId}" title="Two-Way Voice Intercom" onclick="toggleCameraAudio('${safeId}')">
+            <svg class="ui-svg" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          </button>
+          <button class="btn-icon vms-card-icon" title="Capture Snapshot" onclick="captureSnapshot('${safeId}', '${safeName}')">
+            <svg class="ui-svg" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          </button>
+          ${cam.ptz ? `<button class="btn-icon vms-card-icon" title="PTZ & Smart Controls" onclick="openPtz('${safeId}', '${safeName}')"><svg class="ui-svg" viewBox="0 0 24 24"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/></svg></button>` : ''}
+          <button class="btn-icon vms-card-icon" title="Playback Timeline" onclick="switchVmsView('playback', '${safeId}')">
+            <svg class="ui-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+          </button>
+          <button class="btn-icon vms-card-icon" title="Camera Configuration (Local, System, Network, Audio, Image, Event, Storage)" onclick="switchVmsView('config', '${safeId}')">
+            <svg class="ui-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+          <button class="btn-icon vms-card-icon" title="Focus / Fullscreen" onclick="toggleFocus('${safeId}')">
+            <svg class="ui-svg" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+          </button>
+          <button class="btn-icon vms-card-icon vms-card-danger" title="Delete Camera" onclick="deleteCamera('${safeId}')">
+            <svg class="ui-svg" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+          </button>
         </div>
       </div>
       <div class="video-container" id="videoContainer-${safeId}" ondblclick="toggleFocus('${safeId}')">
-        <!-- Live feed rendered here -->
-        <div class="video-overlay-hud">${escapeHtml(cam.resolution || "1080p")} • ${cam.fps || 25} FPS</div>
+        <div class="video-overlay-hud">${escapeHtml(cam.resolution || "1280x720")} · ${cam.fps || 30} FPS</div>
       </div>
       <div class="card-footer">
-        <span>${safeIp ? `IP: ${safeIp}` : "Stream"}</span>
-        <span>${safeGroup}</span>
+        <span class="card-footer-ip">${safeIp ? `${safeIp}` : "Stream"}</span>
+        <span class="card-footer-group">${safeGroup}</span>
       </div>
     `;
     cameraGrid.appendChild(card);
@@ -3252,13 +3264,8 @@ if (typeof window !== "undefined") {
 
 if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && localApiAvailable) {
-      document.querySelectorAll(".camera-card img.video-feed").forEach(img => {
-        const card = img.closest(".camera-card");
-        if (card && card.dataset.id) {
-          img.src = apiUrl(`/api/cameras/${card.dataset.id}/stream?token=${encodeURIComponent(authToken)}&_v=${Date.now()}`);
-        }
-      });
+    if (document.visibilityState === "visible" && localApiAvailable && activeVmsView === "live") {
+      refreshLiveStatuses();
     }
   });
 }
@@ -6769,6 +6776,29 @@ function loadSelectedCameraIntoConfig() {
 
   const statusEl = document.getElementById("cfgSaveStatus");
   if (statusEl) statusEl.textContent = "";
+  refreshConfigLivePreview(cam);
+}
+
+function refreshConfigLivePreview(cam) {
+  const img = document.getElementById("cfgLivePreviewImg");
+  const label = document.getElementById("cfgLivePreviewLabel");
+  if (!img || !cam) return;
+  if (label) label.textContent = `${cam.name} · ${cam.resolution || "1280x720"} LIVE PREVIEW`;
+  if (localApiAvailable && !cam.is_simulated) {
+    img.src = apiUrl(`/api/cameras/${encodeURIComponent(cam.id)}/snapshot?token=${encodeURIComponent(authToken)}&_cfg=${Date.now()}`);
+  }
+  updateConfigPreviewStyle();
+}
+
+function updateConfigPreviewStyle() {
+  const img = document.getElementById("cfgLivePreviewImg");
+  if (!img) return;
+  const br = Math.max(0.2, Math.min(2.0, Number(document.getElementById("cfgImgBrightness")?.value ?? 50) / 50));
+  const ct = Math.max(0.2, Math.min(2.0, Number(document.getElementById("cfgImgContrast")?.value ?? 50) / 50));
+  const st = Math.max(0.0, Math.min(2.0, Number(document.getElementById("cfgImgSaturation")?.value ?? 50) / 50));
+  const rot = parseInt(document.getElementById("cfgImgRotation")?.value || "0", 10) || 0;
+  img.style.filter = `brightness(${br.toFixed(2)}) contrast(${ct.toFixed(2)}) saturate(${st.toFixed(2)})`;
+  img.style.transform = rot ? `rotate(${rot}deg)` : "";
 }
 
 async function saveCameraConfiguration() {
@@ -6975,6 +7005,7 @@ function initVmsWorkspaces() {
       const out = document.getElementById(outId);
       if (out) out.textContent = `${e.target.value}${suffix}`;
       if (inId.startsWith("cfgImg")) {
+        updateConfigPreviewStyle();
         const cid = document.getElementById("cfgCameraSelect")?.value;
         if (cid) {
           applyCameraImageFilter(cid, {
@@ -6987,10 +7018,16 @@ function initVmsWorkspaces() {
     });
   });
   document.getElementById("cfgImgRotation")?.addEventListener("change", (e) => {
+    updateConfigPreviewStyle();
     const cid = document.getElementById("cfgCameraSelect")?.value;
     if (cid && typeof applyCameraRotation === "function") {
       applyCameraRotation(cid, parseInt(e.target.value, 10) || 0);
     }
+  });
+  document.getElementById("btnCfgRefreshPreview")?.addEventListener("click", () => {
+    const cid = document.getElementById("cfgCameraSelect")?.value;
+    const cam = cameras.find((c) => c.id === cid);
+    if (cam) refreshConfigLivePreview(cam);
   });
 
   const runCfgHw = async (command, label) => {

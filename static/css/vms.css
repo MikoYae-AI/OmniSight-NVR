@@ -984,3 +984,204 @@ body.theme-field {
   }
 }
 
+/* ============================================================================
+ * OmniSight VMS 6.0 — Maximum Polish: Toggle Switches, Pro Card Icons,
+ * Live Image Config Preview, Custom Scrollbars & Tabular Precision
+ * ============================================================================ */
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.22) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.22);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.40);
+}
+
+.clock-display,
+.pb-event-time,
+.config-slider-val,
+.video-overlay-hud,
+.card-footer-ip {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Pro Camera Card Chrome (Zero Emoji Clutter) */
+.camera-card .card-header {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px !important;
+  background: var(--vms-surface-2) !important;
+  border-bottom: 1px solid var(--vms-border) !important;
+}
+
+.camera-card .card-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.camera-card .cam-name {
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: var(--vms-text) !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.camera-card .vendor-tag {
+  padding: 2px 7px !important;
+  border-radius: 6px !important;
+  font-size: 9.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.06em !important;
+  text-transform: uppercase;
+  background: rgba(59, 130, 246, 0.14) !important;
+  border: 1px solid rgba(59, 130, 246, 0.28) !important;
+  color: #93c5fd !important;
+}
+
+.camera-card .card-actions {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 3px !important;
+  flex: 0 0 auto;
+}
+
+.vms-card-icon {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 28px !important;
+  height: 28px !important;
+  padding: 0 !important;
+  border-radius: 7px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: #94a3b8 !important;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease !important;
+}
+
+.vms-card-icon:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #ffffff !important;
+}
+
+.vms-card-icon.vms-card-danger:hover {
+  background: rgba(239, 68, 68, 0.16) !important;
+  border-color: rgba(239, 68, 68, 0.32) !important;
+  color: #fca5a5 !important;
+}
+
+.camera-card .card-footer {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 12px !important;
+  background: var(--vms-rail) !important;
+  border-top: 1px solid var(--vms-border) !important;
+  font-size: 11px !important;
+  color: var(--vms-text-3) !important;
+}
+
+.card-footer-ip {
+  font-family: var(--font-mono);
+  color: var(--vms-text-2);
+}
+
+/* Custom iOS / macOS Pill Toggle Switches for Configuration */
+.config-toggle-row input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  width: 42px;
+  height: 24px;
+  flex: 0 0 42px;
+  border-radius: 999px;
+  background: #272e3f;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease;
+  padding: 0 !important;
+}
+
+.config-toggle-row input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #e2e8f0;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease;
+}
+
+.config-toggle-row input[type="checkbox"]:checked {
+  background: #2563eb;
+  border-color: rgba(147, 197, 253, 0.55);
+}
+
+.config-toggle-row input[type="checkbox"]:checked::after {
+  transform: translateX(18px);
+  background: #ffffff;
+}
+
+/* Live Camera Preview inside Configuration → Image Tab */
+.cfg-live-preview-box {
+  position: relative;
+  width: 100%;
+  max-width: 520px;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #000000;
+  border: 1px solid var(--vms-border-strong);
+  margin-bottom: 16px;
+}
+
+.cfg-live-preview-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  transition: filter 0.08s linear, transform 0.2s ease;
+}
+
+.cfg-live-preview-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: linear-gradient(180deg, transparent, rgba(7, 9, 13, 0.88));
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: #cbd5e1;
+}
+
+
