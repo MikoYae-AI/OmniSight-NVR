@@ -9,8 +9,8 @@
   <meta name="theme-color" content="#000000">
   <meta name="description" content="OmniSight is a local-first surveillance dashboard for bringing IP cameras and DVRs into one clear, private view.">
   <title>OmniSight NVR — Every angle, in view</title>
-  <link rel="stylesheet" href="./static/css/style.css?v=3.0.0">
-  <link rel="stylesheet" href="./static/css/refined.css?v=3.0.0">
+  <link rel="stylesheet" href="./static/css/style.css?v=4.0.0">
+  <link rel="stylesheet" href="./static/css/refined.css?v=4.0.0">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js" defer></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js" defer></script>
@@ -143,7 +143,7 @@
   </div>
 
   <div class="app-container">
-    <!-- Navigation / Top Bar -->
+    <!-- Navigation / Top Bar (OmniSight Pro 4.0 — Single-Row Minimal) -->
     <header class="top-nav">
       <div class="brand-section">
         <div class="brand-badge">
@@ -155,87 +155,121 @@
             </svg>
           </span>
           <div class="brand-text">
-            <h1 class="brand-title">OMNISIGHT<span class="brand-sub">NVR</span></h1>
-            <span class="brand-tagline">LOCAL-FIRST VIDEO · ALWAYS IN VIEW</span>
+            <h1 class="brand-title">OmniSight<span class="brand-sub">NVR</span></h1>
           </div>
         </div>
         <div class="system-health" aria-label="System status">
           <span class="status-indicator live-pulse" aria-hidden="true"></span>
-          <span class="status-label" id="matrixStatusLabel">SYSTEM READY</span>
-          <span class="mode-badge" id="appModeBadge">BROWSER MODE</span>
+          <span class="status-label" id="matrixStatusLabel">READY</span>
+          <span class="mode-badge" id="appModeBadge">BROWSER</span>
           <span class="clock-display" id="clockDisplay">00:00:00</span>
         </div>
       </div>
 
       <div class="top-controls">
-        <!-- Layout Selector -->
+        <!-- Segmented Matrix Grid Switcher -->
         <div class="control-group">
-          <span class="control-label">LAYOUT</span>
-          <div class="layout-buttons">
+          <div class="layout-buttons" role="group" aria-label="Grid layout">
             <button class="btn-layout" data-layout="1x1" title="Single Focus View">1×1</button>
-            <button class="btn-layout active" data-layout="2x2" title="Quad Matrix (2x2)">2×2</button>
-            <button class="btn-layout" data-layout="3x3" title="9-Grid Matrix (3x3)">3×3</button>
-            <button class="btn-layout" data-layout="4x4" title="16-Grid Matrix (4x4)">4×4</button>
+            <button class="btn-layout active" data-layout="2x2" title="Quad Matrix">2×2</button>
+            <button class="btn-layout" data-layout="3x3" title="9-Camera Matrix">3×3</button>
+            <button class="btn-layout" data-layout="4x4" title="16-Camera Matrix">4×4</button>
           </div>
         </div>
 
-        <!-- User Security & Auth Controls -->
+        <!-- Primary Actions + Clean Tools Popover -->
+        <div class="action-buttons">
+          <button class="btn-action btn-primary" id="btnAddCamera">
+            <svg class="ui-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            <span>Add Camera</span>
+          </button>
+
+          <div class="tools-dropdown-wrap" id="toolsDropdownWrap">
+            <button type="button" class="btn-action btn-secondary" id="btnToolsMenu" aria-haspopup="true" aria-expanded="false">
+              <svg class="ui-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+              <span>Tools</span>
+              <span id="cloudRelayDot" class="tools-live-dot" title="Tunnel Status"></span>
+            </button>
+            <div class="tools-popover hidden" id="toolsPopover" role="menu">
+              <div class="tools-popover-section">
+                <span class="tools-section-label">Connection &amp; Remote</span>
+                <button class="tools-item" id="btnCloudRelay" role="menuitem">
+                  <svg class="ui-svg" viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/></svg>
+                  <div class="tools-item-copy"><strong>4G Cloud &amp; QR</strong><span>Remote tunnel &amp; mobile pairing</span></div>
+                </button>
+                <button class="tools-item" id="btnHubConnector" role="menuitem">
+                  <svg class="ui-svg" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                  <div class="tools-item-copy"><strong>Hub Connector</strong><span>Link LAN IP or custom tunnel</span></div>
+                </button>
+              </div>
+              <div class="tools-popover-section">
+                <span class="tools-section-label">Cameras &amp; Hardware</span>
+                <button class="tools-item" id="btnScanNetwork" role="menuitem">
+                  <svg class="ui-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 12l5-3"/><circle cx="12" cy="12" r="2"/></svg>
+                  <div class="tools-item-copy"><strong>Network Discovery</strong><span>Scan LAN &amp; ONVIF devices</span></div>
+                </button>
+                <button class="tools-item" id="btnImportDvr" role="menuitem">
+                  <svg class="ui-svg" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="7" cy="12" r="1.5"/><path d="M12 12h6"/></svg>
+                  <div class="tools-item-copy"><strong>Import DVR / XVR</strong><span>Bulk-add 4–16 BNC channels</span></div>
+                </button>
+                <button class="tools-item" id="btnBrowserNode" role="menuitem">
+                  <svg class="ui-svg" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg>
+                  <div class="tools-item-copy"><strong>Browser Camera Node</strong><span>Stream phone or laptop cam</span></div>
+                </button>
+                <button class="tools-item" id="btnCamControl" role="menuitem">
+                  <svg class="ui-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                  <div class="tools-item-copy"><strong>IE &amp; Hardware Control</strong><span>Zero-IE reboot, IR-cut &amp; ActiveX</span></div>
+                </button>
+              </div>
+              <div class="tools-popover-section">
+                <span class="tools-section-label">Media &amp; Reference</span>
+                <button class="tools-item" id="btnOpenGallery" role="menuitem">
+                  <svg class="ui-svg" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10.5" r="1.5"/><path d="M21 15l-5-5L5 19"/></svg>
+                  <div class="tools-item-copy"><strong>Snapshot Gallery</strong><span>Browse captured stills</span></div>
+                </button>
+                <button class="tools-item" id="btnFirmwareHub" role="menuitem">
+                  <svg class="ui-svg" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>
+                  <div class="tools-item-copy"><strong>OpenIPC &amp; Firmware</strong><span>Open-source camera Linux guides</span></div>
+                </button>
+                <button class="tools-item" id="btnVendorGuide" role="menuitem">
+                  <svg class="ui-svg" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                  <div class="tools-item-copy"><strong>Vendor Cheatsheet</strong><span>45+ camera RTSP &amp; port presets</span></div>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- User Account & Active Tunnel Pill -->
         <div class="auth-controls" id="authControls">
           <button class="btn-action btn-secondary" id="btnLoginNav">
-            <span class="icon">🔒</span> Sign In
+            <svg class="ui-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span>Sign In</span>
           </button>
           <div class="user-menu hidden" id="userMenu">
-            <span class="user-badge" id="currentUserDisplay">👤 Guest</span>
-            <button type="button" class="route-pill hidden" id="activeTunnelRoutePill" title="Active Tunnel Route">🔀 Select Tunnel</button>
-            <button type="button" class="btn-action btn-ghost" id="btnSwitchTunnelNav" title="Switch or Configure Tunnel">🔀 Tunnel</button>
-            <button class="btn-action btn-ghost" id="btnChangePassNav" title="Change Account Password">🔑 Password</button>
-            <button class="btn-action btn-danger-sm" id="btnLogoutNav" title="Sign Out">Sign Out</button>
+            <button type="button" class="route-pill hidden" id="activeTunnelRoutePill" title="Active Tunnel Route">Pi Relay</button>
+            <span class="user-badge" id="currentUserDisplay">Guest</span>
+            <button type="button" class="btn-icon-nav" id="btnSwitchTunnelNav" title="Switch or Configure Tunnel" aria-label="Switch Tunnel">
+              <svg class="ui-svg" viewBox="0 0 24 24"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
+            </button>
+            <button type="button" class="btn-icon-nav" id="btnChangePassNav" title="Change Account Password" aria-label="Change Password">
+              <svg class="ui-svg" viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+            </button>
+            <button type="button" class="btn-icon-nav btn-icon-danger" id="btnLogoutNav" title="Sign Out" aria-label="Sign Out">
+              <svg class="ui-svg" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+            </button>
           </div>
-        </div>
-
-        <!-- Action Buttons -->
-        <div class="action-buttons">
-          <button class="btn-action btn-cloud" id="btnCloudRelay" title="4G / Cellular Cloud Remote Access & QR Code" style="border-color: rgba(52, 199, 89, 0.4); background: rgba(52, 199, 89, 0.12); color: #34c759; font-weight: 600;">
-            <span class="icon">📶</span> 4G Cloud <span id="cloudRelayDot" style="display:inline-block; width:7px; height:7px; border-radius:50%; background:#34c759; margin-left:3px;"></span>
-          </button>
-          <button class="btn-action btn-secondary" id="btnHubConnector" title="Connect this website to an OmniSight hub on any device (LAN, Tailscale, Cloudflare tunnel)" style="border-color: rgba(10, 132, 255, 0.4); background: rgba(10, 132, 255, 0.12); color: #0a84ff; font-weight: 600;">
-            <span class="icon">🔗</span> Hub
-          </button>
-          <button class="btn-action btn-primary" id="btnAddCamera">
-            <span class="icon">+</span> Add Camera
-          </button>
-          <button class="btn-action btn-secondary" id="btnImportDvr">
-            <span class="icon">📼</span> Import DVR
-          </button>
-          <button class="btn-action btn-secondary" id="btnScanNetwork">
-            <span class="icon">⚡</span> Discovery
-          </button>
-          <button class="btn-action btn-secondary" id="btnFirmwareHub" title="OpenIPC community firmware & official updates">
-            <span class="icon"></span> OpenIPC &amp; Firmware
-          </button>
-          <button class="btn-action btn-warning" id="btnCamControl" title="Control camera hardware directly or launch IE / WebComponents ActiveX Mode">
-            <span class="icon">⚙️</span> IE &amp; Hardware Control
-          </button>
-          <button class="btn-action btn-secondary" id="btnBrowserNode" title="Stream Phone or Laptop Camera into Matrix as a Surveillance Node">
-            <span class="icon">📱</span> Camera Node
-          </button>
-          <button class="btn-action btn-secondary" id="btnOpenGallery">
-            <span class="icon">📷</span> Gallery
-          </button>
-          <button class="btn-action btn-ghost" id="btnVendorGuide">
-            <span class="icon">📖</span> Guide
-          </button>
         </div>
       </div>
     </header>
 
-    <!-- Editorial dashboard hero / status overview -->
+    <!-- Collapsible overview drawer (collapsed by default so cameras own the viewport) -->
     <div class="hero-toggle-bar">
-      <button type="button" class="btn-hero-toggle" id="btnToggleHero" title="Toggle Dashboard Overview Banner">
-        <span id="heroToggleIcon">⌃</span> <span id="heroToggleText">Hide Banner</span>
+      <button type="button" class="btn-hero-toggle" id="btnToggleHero" title="Toggle Dashboard Overview">
+        <span id="heroToggleIcon">⌄</span> <span id="heroToggleText">Overview</span>
       </button>
     </div>
-    <section class="dashboard-hero" id="dashboardHero" aria-labelledby="dashboardTitle">
+    <section class="dashboard-hero collapsed" id="dashboardHero" aria-labelledby="dashboardTitle">
       <div class="hero-copy">
         <p class="hero-kicker"><span class="hero-kicker-mark" aria-hidden="true"></span>  OMNISIGHT DIRECTORY <span class="hero-kicker-divider">/</span> 24/7 HIGH-RES 1080P SENTRY</p>
         <h2 id="dashboardTitle">Every angle, <em>in view.</em></h2>
@@ -1534,6 +1568,6 @@
       }
     })();
   </script>
-  <script src="./static/js/app.js?v=3.0.7"></script>
+  <script src="./static/js/app.js?v=4.0.0"></script>
 </body>
 </html>

@@ -5576,16 +5576,17 @@ function initAppHelper() {
 function attachEventListeners() {
   initAppHelper();
 
-  // Hero Overview Banner Toggle
+  // Hero Overview Banner Toggle (collapsed by default in Pro 4.0 so live cameras own the viewport)
   const btnToggleHero = document.getElementById("btnToggleHero");
   const dashboardHero = document.getElementById("dashboardHero");
   const heroToggleIcon = document.getElementById("heroToggleIcon");
   const heroToggleText = document.getElementById("heroToggleText");
   const savedHeroState = localStorage.getItem("omnisight_hero_collapsed");
-  if (savedHeroState === "true" && dashboardHero) {
-    dashboardHero.classList.add("collapsed");
-    if (heroToggleIcon) heroToggleIcon.textContent = "⌄";
-    if (heroToggleText) heroToggleText.textContent = "Show Banner";
+  const startCollapsed = savedHeroState !== "false";
+  if (dashboardHero) {
+    dashboardHero.classList.toggle("collapsed", startCollapsed);
+    if (heroToggleIcon) heroToggleIcon.textContent = startCollapsed ? "⌄" : "⌃";
+    if (heroToggleText) heroToggleText.textContent = startCollapsed ? "Overview" : "Hide Overview";
   }
 
   if (btnToggleHero && dashboardHero) {
@@ -5593,8 +5594,37 @@ function attachEventListeners() {
       const isCollapsed = dashboardHero.classList.toggle("collapsed");
       localStorage.setItem("omnisight_hero_collapsed", isCollapsed ? "true" : "false");
       if (heroToggleIcon) heroToggleIcon.textContent = isCollapsed ? "⌄" : "⌃";
-      if (heroToggleText) heroToggleText.textContent = isCollapsed ? "Show Banner" : "Hide Banner";
+      if (heroToggleText) heroToggleText.textContent = isCollapsed ? "Overview" : "Hide Overview";
     };
+  }
+
+  // Pro 4.0 Tools Popover Menu (clean single-row header)
+  const btnToolsMenu = document.getElementById("btnToolsMenu");
+  const toolsPopover = document.getElementById("toolsPopover");
+  const toolsWrap = document.getElementById("toolsDropdownWrap");
+  if (btnToolsMenu && toolsPopover) {
+    btnToolsMenu.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const willOpen = toolsPopover.classList.contains("hidden");
+      toolsPopover.classList.toggle("hidden", !willOpen);
+      btnToolsMenu.setAttribute("aria-expanded", willOpen ? "true" : "false");
+    });
+    toolsPopover.addEventListener("click", () => {
+      toolsPopover.classList.add("hidden");
+      btnToolsMenu.setAttribute("aria-expanded", "false");
+    });
+    document.addEventListener("click", (e) => {
+      if (toolsWrap && !toolsWrap.contains(e.target)) {
+        toolsPopover.classList.add("hidden");
+        btnToolsMenu.setAttribute("aria-expanded", "false");
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !toolsPopover.classList.contains("hidden")) {
+        toolsPopover.classList.add("hidden");
+        btnToolsMenu.setAttribute("aria-expanded", "false");
+      }
+    });
   }
 
   // Layout Buttons
