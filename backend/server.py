@@ -1709,48 +1709,24 @@ class OmniSightHandler(BaseHTTPRequestHandler):
         isapi_snap_url = f"/api/cameras/{cam_id}/ie-proxy/ISAPI/Streaming/channels/{channel}01/picture?token={urllib.parse.quote(token)}"
         plugin_dl_url = f"/api/cameras/{cam_id}/ie-plugin?token={urllib.parse.quote(token)}"
         initial_mode = (query.get("mode", [""])[0] or "").strip().lower()
-        embed_clean = (query.get("embed", [""])[0] or "").strip() in ("1", "true", "yes")
-        bar_style = "display:none;" if embed_clean else ""
 
         html = f"""<!DOCTYPE html>
 <html>
 <head>
   <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
   <meta http-equiv="X-UA-Compatible" content="IE=edge,EmulateIE11" />
-  <title>{cam_name} — OmniSight NVR · Stream Portal</title>
+  <title>{cam_name} — OmniSight NVR</title>
   <style>
-    body {{ margin: 0; background: #000000; color: #f5f5f7; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", "Segoe UI", sans-serif; display: flex; flex-direction: column; height: 100vh; overflow: hidden; -webkit-font-smoothing: antialiased; }}
-    .ie-bar {{ {bar_style} display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 18px; background: rgba(28, 28, 30, 0.82); -webkit-backdrop-filter: blur(28px) saturate(190%); backdrop-filter: blur(28px) saturate(190%); border-bottom: 1px solid rgba(255,255,255,0.12); font-size: 12px; flex-wrap: wrap; }}
-    .ie-title {{ font-weight: 600; color: #f5f5f7; display: flex; align-items: center; gap: 10px; letter-spacing: -0.01em; }}
-    .ie-badge {{ background: rgba(10, 132, 255, 0.16); color: #64d2ff; border: 1px solid rgba(10, 132, 255, 0.38); padding: 3px 9px; border-radius: 980px; font-size: 11px; font-weight: 600; }}
-    .ie-actions {{ display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }}
-    .ie-btn {{ background: rgba(255,255,255,0.08); color: #f5f5f7; border: 1px solid rgba(255,255,255,0.14); padding: 6px 12px; border-radius: 980px; font-size: 11px; font-weight: 500; cursor: pointer; text-decoration: none; transition: all 0.18s ease; }}
-    .ie-btn:hover, .ie-btn.active {{ background: #0a84ff; border-color: #0a84ff; color: #ffffff; box-shadow: 0 2px 10px rgba(10, 132, 255, 0.35); }}
-    .ie-stage {{ flex: 1; position: relative; display: flex; align-items: center; justify-content: center; background: #000000; overflow: hidden; }}
-    .ie-stage img {{ width: 100%; height: 100%; object-fit: cover; }}
-    .ie-status {{ {bar_style} position: absolute; bottom: 14px; left: 16px; background: rgba(28, 28, 30, 0.78); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,0.14); padding: 6px 12px; border-radius: 980px; font-size: 11px; font-family: "SF Mono", Menlo, Consolas, monospace; color: #30d158; pointer-events: none; }}
+    html, body {{ margin: 0; padding: 0; width: 100%; height: 100%; background: #000000; overflow: hidden; }}
+    .ie-stage {{ position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: #000000; overflow: hidden; }}
+    .ie-stage img {{ width: 100%; height: 100%; object-fit: cover; display: block; }}
   </style>
 </head>
 <body>
-  <div class="ie-bar">
-    <div class="ie-title">
-      <span> {cam_name} ({ip})</span>
-      <span class="ie-badge" id="engineBadge">Engine: Auto</span>
-    </div>
-    <div class="ie-actions">
-      <button type="button" class="ie-btn" id="btnModeActiveX" onclick="switchEngine('activex')">🪟 IE ActiveX (WebComponents)</button>
-      <button type="button" class="ie-btn" id="btnModeStream" onclick="switchEngine('mjpeg')">⚡ Live Stream</button>
-      <button type="button" class="ie-btn" id="btnModeSnap" onclick="switchEngine('snapshot')">📸 High-Res ISAPI (1080p)</button>
-      <button type="button" class="ie-btn" id="btnModeWebUi" onclick="switchEngine('webui')">🖥️ Embedded Camera Web UI</button>
-      <a class="ie-btn" href="{plugin_dl_url}" download="WebComponents.exe" title="Download official Hikvision WebComponents.exe ActiveX plugin from camera">⬇ WebComponents.exe</a>
-      <a class="ie-btn" href="http://{ip}/doc/page/preview.asp" target="_blank" rel="noopener" title="Open camera's built-in IE web page directly on LAN">↗ Direct Camera UI ({ip})</a>
-    </div>
-  </div>
   <div class="ie-stage" id="stageContainer">
     <div id="pluginHost" style="width:100%;height:100%;display:none;"></div>
     <iframe id="webUiFrame" src="about:blank" style="width:100%;height:100%;border:0;display:none;background:#000;"></iframe>
     <img id="liveImg" alt="{cam_name}" style="display:none;" />
-    <div class="ie-status" id="statusHud">Initializing stream...</div>
   </div>
   <script>
     var CAM_IP = "{ip}";
@@ -1776,12 +1752,6 @@ class OmniSightHandler(BaseHTTPRequestHandler):
       var pluginHost = document.getElementById("pluginHost");
       var webUiFrame = document.getElementById("webUiFrame");
       var liveImg = document.getElementById("liveImg");
-      var badge = document.getElementById("engineBadge");
-      var hud = document.getElementById("statusHud");
-      document.getElementById("btnModeActiveX").className = "ie-btn" + (mode === "activex" ? " active" : "");
-      document.getElementById("btnModeStream").className = "ie-btn" + (mode === "mjpeg" ? " active" : "");
-      document.getElementById("btnModeSnap").className = "ie-btn" + (mode === "snapshot" ? " active" : "");
-      document.getElementById("btnModeWebUi").className = "ie-btn" + (mode === "webui" ? " active" : "");
 
       if (mode === "webui") {{
         liveImg.style.display = "none";
@@ -1794,8 +1764,6 @@ class OmniSightHandler(BaseHTTPRequestHandler):
           document.cookie = "language=en; path=/";
         }} catch (e) {{}}
         webUiFrame.src = "/doc/page/preview.asp";
-        badge.innerHTML = "Camera Native IE Web UI (Proxied)";
-        hud.innerHTML = "Loaded native camera IE UI via Hub proxy (/doc/page/preview.asp) — Live 1080p Active";
         return;
       }}
 
@@ -1806,23 +1774,18 @@ class OmniSightHandler(BaseHTTPRequestHandler):
         liveImg.style.display = "none";
         liveImg.removeAttribute("src");
         pluginHost.style.display = "block";
-        badge.innerHTML = "IE ActiveX (clsid:E7EF736D)";
         pluginHost.innerHTML = "<object classid='clsid:E7EF736D-B4E6-4A5A-BA94-732D71107808' codebase='{plugin_dl_url}' standby='Loading Hikvision WebComponents ActiveX...' id='PreviewActiveX' width='100%' height='100%' name='ocx'><param name='wndtype' value='1'><param name='playmode' value='normal'><param name='needborder' value='1'></object>";
         setTimeout(function() {{
           if (myEpoch !== engineEpoch) return;
           var ocx = document.getElementById("PreviewActiveX");
           if (ocx && typeof ocx.HWP_Play !== "undefined") {{
             var rc = ocx.HWP_Play(RTSP_MAIN, PLUGIN_AUTH, 0, "", "");
-            hud.innerHTML = rc === 0 ? "ActiveX HWP_Play Connected (" + RTSP_MAIN + ")" : "ActiveX HWP_Play rc=" + rc + " (trying sub-stream)";
             if (rc !== 0) ocx.HWP_Play(RTSP_SUB, PLUGIN_AUTH, 0, "", "");
-          }} else {{
-            hud.innerHTML = "ActiveX control not loaded in this browser — auto-engaging 1080p High-Res Stream fallback.";
-            if (!isIEOrActiveXSupported()) {{
-              setTimeout(function() {{
-                if (myEpoch !== engineEpoch) return;
-                switchEngine("snapshot");
-              }}, 700);
-            }}
+          }} else if (!isIEOrActiveXSupported()) {{
+            setTimeout(function() {{
+              if (myEpoch !== engineEpoch) return;
+              switchEngine("snapshot");
+            }}, 400);
           }}
         }}, 400);
         return;
@@ -1842,9 +1805,6 @@ class OmniSightHandler(BaseHTTPRequestHandler):
         pre.onload = function() {{
           if (myEpoch !== engineEpoch) return;
           liveImg.src = pre.src;
-          if (pre.naturalWidth && pre.naturalHeight) {{
-            hud.innerHTML = "Live High-Res Stream: " + pre.naturalWidth + "×" + pre.naturalHeight + " Full HD • 24/7 Active";
-          }}
           pollTimer = setTimeout(pullNext, mode === "snapshot" ? 75 : 55);
         }};
         pre.onerror = function() {{
@@ -1855,8 +1815,6 @@ class OmniSightHandler(BaseHTTPRequestHandler):
       }}
 
       if (mode === "mjpeg" && !isTunnel) {{
-        badge.innerHTML = "High-Res MJPEG Stream (1080p)";
-        hud.innerHTML = "Streaming live 1920×1080 MJPEG via OmniSight Hub";
         liveImg.onerror = function() {{
           if (myEpoch !== engineEpoch) return;
           liveImg.onerror = null;
@@ -1866,10 +1824,7 @@ class OmniSightHandler(BaseHTTPRequestHandler):
         return;
       }}
 
-      // Reset any active multipart MJPEG connection before starting high-res frame loop
       liveImg.removeAttribute("src");
-      badge.innerHTML = mode === "snapshot" ? "High-Res 1080p ISAPI (1920×1080)" : "High-Res 1080p Stream";
-      hud.innerHTML = "Connecting to 1920×1080 Full HD stream...";
       pullNext();
     }}
 
