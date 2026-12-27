@@ -8,7 +8,7 @@ RELAY_IP="${OMNISIGHT_RELAY_IP:-192.168.1.7}"
 RELAY_PORT="${OMNISIGHT_RELAY_PORT:-8080}"
 TARGET_HOST="${OMNISIGHT_TARGET_HOST:-192.168.1.63}"
 TARGET_PORT="${OMNISIGHT_TARGET_PORT:-8080}"
-TARGET_URL="${OMNISIGHT_TARGET_URL:-http://${TARGET_HOST}:${TARGET_PORT}}"
+TARGET_URL="${OMNISIGHT_TARGET_URL:-http://127.0.0.1:${RELAY_PORT}}"
 CLOUDFLARED="${CLOUDFLARED_BIN:-/usr/local/bin/cloudflared}"
 
 FORWARDER_PID=""
@@ -19,54 +19,12 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-# Start ultra-lightweight LAN TCP port forwarder on :8080 -> upstream hub
-# so http://192.168.1.7:8080 works directly on the local network with ~0% CPU.
-if command -v socat >/dev/null 2>&1; then
-  echo "[OmniSight-Tunnel] Starting LAN TCP forwarder 0.0.0.0:${RELAY_PORT} -> ${TARGET_HOST}:${TARGET_PORT} (socat)"
-  socat "TCP-LISTEN:${RELAY_PORT},fork,reuseaddr" "TCP:${TARGET_HOST}:${TARGET_PORT}" &
-  FORWARDER_PID=$!
-else
-  echo "[OmniSight-Tunnel] Starting LAN TCP forwarder 0.0.0.0:${RELAY_PORT} -> ${TARGET_HOST}:${TARGET_PORT} (python3 asyncio)"
-  python3 - "${RELAY_PORT}" "${TARGET_HOST}" "${TARGET_PORT}" <<'PYEOF' &
-import asyncio, sys
-
-listen_port = int(sys.argv[1])
-dst_host = sys.argv[2]
-dst_port = int(sys.argv[3])
-
-async def pipe(reader, writer):
-    try:
-        while True:
-            data = await reader.read(65536)
-            if not data:
-                break
-            writer.write(data)
-            await writer.drain()
-    except Exception:
-        pass
-    finally:
-        try:
-            writer.close()
-        except Exception:
-            pass
-
-async def handle(c_reader, c_writer):
-    try:
-        u_reader, u_writer = await asyncio.open_connection(dst_host, dst_port)
-    except Exception:
-        c_writer.close()
-        return
-    await asyncio.gather(pipe(c_reader, u_writer), pipe(u_reader, c_writer))
-
-async def main():
-    srv = await asyncio.start_server(handle, "0.0.0.0", listen_port)
-    async with srv:
-        await srv.serve_forever()
-
-asyncio.run(main())
-PYEOF
-  FORWARDER_PID=$!
-fi
+# Start ultra-lightweight Smart Relay on :8080 -> upstream hub (with /pi-live & automatic
+# standalone Raspberry Pi go2rtc failover when HP250 is offline/asleep).
+echo "[OmniSight-Tunnel] Starting Pi Smart Relay 0.0.0.0:${RELAY_PORT} -> Hub ${TARGET_HOST}:${TARGET_PORT} + Pi go2rtc :1984"
+python3 "${REPO_DIR}/scripts/pi_smart_relay.py" "${RELAY_PORT}" "${TARGET_HOST}" "${TARGET_PORT}" &
+FORWARDER_PID=$!
+sleep 0.5
 
 sync_tunnel_url() {
   local url="$1"
