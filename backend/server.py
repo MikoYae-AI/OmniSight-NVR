@@ -1091,9 +1091,9 @@ class OmniSightHandler(BaseHTTPRequestHandler):
         except Exception as e:
             self.send_error(500, f"Error reading file: {e}")
 
-    def _get_fast_tunnel_frame(self, session, frame: bytes, max_width: int = 854, quality: int = 52) -> bytes:
-        """Compact ~15KB JPEG variant cached per source frame for high-FPS Cloudflare tunnel delivery."""
-        if not frame or len(frame) <= 20000:
+    def _get_fast_tunnel_frame(self, session, frame: bytes, max_width: int = 640, quality: int = 46) -> bytes:
+        """Ultra-compact ~9-11KB JPEG variant cached per source frame for 30 FPS Cloudflare tunnel delivery."""
+        if not frame or len(frame) <= 14000:
             return frame
         cached_src = getattr(session, "_fast_src_ref", None)
         cached_out = getattr(session, "_fast_out_bytes", None)
@@ -1156,7 +1156,7 @@ class OmniSightHandler(BaseHTTPRequestHandler):
             self.wfile.write(b"\r\n")
             self.wfile.flush()
 
-        cam_fps = int(session.camera_info.get("fps", 20) or 20)
+        cam_fps = int(session.camera_info.get("fps", 30) or 30)
         target_fps = min(30, max(5, cam_fps))
         frame_interval = 1.0 / target_fps
         last_frame_bytes = None
@@ -1180,7 +1180,7 @@ class OmniSightHandler(BaseHTTPRequestHandler):
                     last_frame_bytes = frame
 
                 elapsed = time.time() - t0
-                sleep_time = max(0.01, frame_interval - elapsed)
+                sleep_time = max(0.004, frame_interval - elapsed)
                 time.sleep(sleep_time)
         except (BrokenPipeError, ConnectionResetError):
             # Client disconnected gracefully

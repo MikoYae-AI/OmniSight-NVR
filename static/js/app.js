@@ -3478,6 +3478,7 @@ function setupCameraPlayer(cam) {
   if (localApiAvailable && !isSimulatedCam) {
     const img = document.createElement("img");
     img.className = "video-feed";
+    img.decoding = "async";
     img.alt = cam.name;
     container.insertBefore(img, container.firstChild);
 
@@ -3563,7 +3564,7 @@ function setupCameraPlayer(cam) {
 
       const ctrl = new AbortController();
       window._omniStreamControllers[cam.id] = ctrl;
-      let stallTimer = setTimeout(() => ctrl.abort(), 5000);
+      let stallTimer = setTimeout(() => ctrl.abort(), 8000);
       let framesReceived = 0;
       let fpsWindowStart = performance.now();
       let fpsCount = 0;
@@ -3658,11 +3659,18 @@ function setupCameraPlayer(cam) {
       }
 
       if (!img.isConnected) return;
-      // If streaming produced <2 frames (e.g. a proxy buffered the stream), switch to fast watchdog snapshot pump
+      // If streaming produced <2 frames (e.g. a proxy buffered the stream), use watchdog snapshot pump
+      // temporarily, then re-attempt true 30 FPS live streaming after 15s.
       if (framesReceived < 2 && attempt >= 1) {
-        startWatchdogSnapshotPump();
+        const stopFallback = startWatchdogSnapshotPump();
+        setTimeout(() => {
+          if (img.isConnected) {
+            stopFallback();
+            startLiveMjpegStream(0);
+          }
+        }, 15000);
       } else {
-        pollingIntervals[cam.id] = setTimeout(() => startLiveMjpegStream(attempt + 1), framesReceived > 0 ? 500 : 1000);
+        pollingIntervals[cam.id] = setTimeout(() => startLiveMjpegStream(attempt + 1), framesReceived > 0 ? 400 : 900);
       }
     };
 

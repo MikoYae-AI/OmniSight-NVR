@@ -33,7 +33,7 @@ DEFAULT_CAMERAS = [
         "is_simulated": False,
         "legacy_polling": False,
         "status": "online",
-        "fps": 25,
+        "fps": 30,
         "resolution": "1920x1080",
         "ptz": True,
         "notes": "Hikvision 2MP Cube IP Camera (DS-2CD2420F-IW, R6 Platform)."
