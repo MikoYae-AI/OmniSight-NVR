@@ -389,11 +389,73 @@ body.theme-field {
   display: inline-flex !important;
   align-items: center !important;
   flex-wrap: nowrap !important;
-  gap: 6px !important;
+  gap: 4px !important;
+  padding: 3px 4px 3px 10px !important;
+  border-radius: 999px !important;
+  background: var(--ap-fill-quaternary) !important;
+  border: 0 !important;
 }
 
 .user-menu.hidden {
   display: none !important;
+}
+
+.user-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  height: 26px !important;
+  padding: 0 4px !important;
+  max-width: 150px !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--ap-label) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+}
+
+.route-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  height: 24px !important;
+  padding: 0 9px !important;
+  border-radius: 999px !important;
+  background: var(--ap-fill-tertiary) !important;
+  border: 0 !important;
+  color: var(--ap-label-secondary) !important;
+  font-size: 11px !important;
+  font-weight: 550 !important;
+}
+
+.route-pill.hidden {
+  display: none !important;
+}
+
+.btn-icon-nav {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 28px !important;
+  height: 28px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--ap-label-secondary) !important;
+  cursor: pointer !important;
+  transition: background 0.16s ease, color 0.14s ease !important;
+}
+
+.btn-icon-nav:hover {
+  background: var(--ap-fill-tertiary) !important;
+  color: var(--ap-label) !important;
+}
+
+.btn-icon-nav.btn-icon-danger:hover {
+  background: rgba(255, 69, 58, 0.16) !important;
+  color: var(--ap-red) !important;
 }
 
 .tools-dropdown-wrap {
@@ -421,6 +483,10 @@ body.theme-field {
 
 /* Quiet Native Status Indicator (No Shouty Caps Badges) */
 .system-health {
+  display: inline-flex !important;
+  align-items: center !important;
+  flex-wrap: nowrap !important;
+  white-space: nowrap !important;
   background: transparent !important;
   border: 0 !important;
   padding: 0 4px !important;
@@ -535,15 +601,6 @@ body.theme-field {
   color: #ffffff !important;
 }
 
-.user-badge,
-.route-pill,
-.btn-icon-nav {
-  background: var(--ap-fill-quaternary) !important;
-  border: 0 !important;
-  color: var(--ap-label) !important;
-  border-radius: 999px !important;
-}
-
 /* ── Quiet, Airy Sub-Bar (Apple Photos Filter Style — Zero Box Clutter) ──── */
 .filter-bar {
   display: none !important;
@@ -615,6 +672,11 @@ body.theme-field {
   left: 0;
   right: 0;
   z-index: 7;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-wrap: nowrap !important;
+  gap: 8px !important;
   padding: 12px 14px !important;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.56) 0%, rgba(0, 0, 0, 0) 100%) !important;
   border-bottom: 0 !important;
@@ -624,12 +686,12 @@ body.theme-field {
 .camera-card .card-title-group {
   display: inline-flex !important;
   align-items: center;
-  gap: 7px;
-  max-width: 58%;
+  flex: 0 1 auto;
   min-width: 0;
+  gap: 7px;
   padding: 5px 11px;
   border-radius: 999px;
-  background: rgba(28, 28, 30, 0.56);
+  background: rgba(28, 28, 30, 0.62);
   border: 0.5px solid rgba(255, 255, 255, 0.18);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
   backdrop-filter: blur(20px) saturate(180%);
@@ -647,29 +709,33 @@ body.theme-field {
   display: none !important;
 }
 
-/* Reveal Top-Right Icon Actions Only on Hover (Like Apple Home / TV) */
+/* Clean Floating Glass Action Bar Right After the Camera Name (Always Accessible, Never Clipped) */
 .camera-card .card-actions {
-  opacity: 0;
-  pointer-events: none;
+  display: inline-flex !important;
+  align-items: center !important;
+  flex: 0 0 auto !important;
   flex-wrap: nowrap !important;
-  max-width: 40%;
-  overflow: hidden;
-  padding: 3px;
-  border-radius: 999px;
-  background: rgba(28, 28, 30, 0.64);
-  border: 0.5px solid rgba(255, 255, 255, 0.18);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  backdrop-filter: blur(20px) saturate(180%);
-  transition: opacity 0.18s var(--ios-spring);
+  gap: 2px !important;
+  opacity: 0.92 !important;
+  pointer-events: auto !important;
+  overflow: visible !important;
+  max-width: none !important;
+  padding: 3px 4px !important;
+  border-radius: 999px !important;
+  background: rgba(28, 28, 30, 0.64) !important;
+  border: 0.5px solid rgba(255, 255, 255, 0.18) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+  backdrop-filter: blur(20px) saturate(180%) !important;
+  transition: opacity 0.18s var(--ios-spring), background 0.18s ease !important;
 }
 
 .camera-card:hover .card-actions,
 .camera-card:focus-within .card-actions {
-  opacity: 1;
-  pointer-events: auto;
+  opacity: 1 !important;
+  background: rgba(28, 28, 30, 0.78) !important;
 }
 
-/* On dense 3x3 / 4x4 grids, prevent top icon strip from crowding the camera name */
+/* On dense 3x3 / 4x4 grids, keep top bar clean and hide redundant HUD text */
 .grid-3x3 .camera-card .card-actions,
 .grid-4x4 .camera-card .card-actions,
 .grid-3x3 .video-overlay-hud,
@@ -1098,6 +1164,10 @@ body.theme-field {
   .top-controls {
     flex-wrap: wrap !important;
     justify-content: flex-end !important;
+  }
+
+  .top-controls .action-buttons {
+    display: inline-flex !important;
   }
 
   .tools-popover {
