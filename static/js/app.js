@@ -7332,6 +7332,14 @@ function applyIos27LiquidGlass(value) {
   }
 }
 
+function applyAppleAppearanceTheme(theme) {
+  const normalized = theme === "light" ? "light" : "dark";
+  document.documentElement.dataset.appleTheme = normalized;
+  document.querySelectorAll("[data-apple-theme-btn]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.appleThemeBtn === normalized);
+  });
+}
+
 function initIos27LiquidGlass() {
   const slider = document.getElementById("ios27GlassSlider");
   const saved = Number(localStorage.getItem("omnisight_ios27_glass"));
@@ -7345,6 +7353,16 @@ function initIos27LiquidGlass() {
     });
   }
   applyIos27LiquidGlass(initial);
+
+  const savedTheme = localStorage.getItem("omnisight_apple_theme") || "dark";
+  applyAppleAppearanceTheme(savedTheme);
+  document.querySelectorAll("[data-apple-theme-btn]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const t = btn.dataset.appleThemeBtn || "dark";
+      applyAppleAppearanceTheme(t);
+      try { localStorage.setItem("omnisight_apple_theme", t); } catch (e) {}
+    });
+  });
 }
 
 function updateOverseerTelemetry(camList) {
