@@ -1364,7 +1364,21 @@ class OmniSightHandler(BaseHTTPRequestHandler):
             updated = config_manager.update_camera(cam_id, body_data)
             if updated:
                 stream_manager.refresh_cameras()
-                self.send_json(updated)
+                hw_sync = None
+                if isinstance(body_data.get("device_config"), dict) or "name" in body_data:
+                    session = stream_manager.get_session(cam_id)
+                    if session and hasattr(session, "apply_device_config"):
+                        try:
+                            hw_sync = session.apply_device_config(
+                                updated.get("device_config") or {},
+                                camera_name=updated.get("name", "") if "name" in body_data else "",
+                            )
+                        except Exception as e:
+                            hw_sync = {"status": "error", "error": str(e)}
+                resp_payload = dict(updated)
+                if hw_sync is not None:
+                    resp_payload["hardware_sync"] = hw_sync
+                self.send_json(resp_payload)
             else:
                 self.send_json({"error": "Camera not found"}, 404)
             return

@@ -555,6 +555,107 @@ class CameraStreamSession:
             "timestamp": time.time(),
         }
 
+    def _target_scale_width(self) -> int:
+        """Parses the configured camera resolution (e.g. '1280x720') into target FFmpeg output width."""
+        res = str(self.camera_info.get("resolution") or "1280x720").lower()
+        m = re.match(r"(\d+)\s*x\s*(\d+)", res)
+        if m:
+            w = int(m.group(1))
+            if 320 <= w <= 2560:
+                return w
+        return 1280
+
+    def apply_device_config(self, device_config: Dict[str, Any], camera_name: str = "") -> Dict[str, Any]:
+        """Dispatches real Hikvision ISAPI / Dahua CGI hardware settings for Image, IR-Cut, WDR, Motion & OSD."""
+        ip = (self.camera_info.get("ip") or "").strip()
+        vendor = (self.camera_info.get("vendor") or "hikvision").strip().lower()
+        username = self.camera_info.get("username") or "admin"
+        password = self.camera_info.get("password") or ""
+        channel = int(self.camera_info.get("channel") or 1)
+        dc = device_config or {}
+        results: Dict[str, Any] = {}
+
+        if self.is_simulated or not ip or ip.startswith("127.") or ip in ("localhost", "4G-SIM-PUSH", "app-bridge"):
+            return {"status": "skipped", "reason": "simulated_or_non_lan", "results": results}
+
+        is_hik = vendor in ("hikvision", "hikvision_dvr", "ezviz")
+        is_dahua = vendor in ("dahua", "amcrest", "imou")
+
+        def _dispatch(key: str, url: str, method: str = "PUT", data: Optional[bytes] = None, ctype: str = "application/xml"):
+            ok, code, note = self._send_authenticated_http_with_result(
+                url, username, password, method=method, data=data, content_type=ctype
+            )
+            results[key] = {"dispatched": ok, "http_status": code, "note": note}
+
+        # 1. Image Color (Brightness / Contrast / Saturation)
+        if any(k in dc for k in ("brightness", "contrast", "saturation")):
+            br = max(0, min(100, int(dc.get("brightness", 50))))
+            ct = max(0, min(100, int(dc.get("contrast", 50))))
+            st = max(0, min(100, int(dc.get("saturation", 50))))
+            if is_hik:
+                xml = (
+                    '<?xml version="1.0" encoding="UTF-8"?>'
+                    f"<Color><brightnessLevel>{br}</brightnessLevel>"
+                    f"<contrastLevel>{ct}</contrastLevel>"
+                    f"<saturationLevel>{st}</saturationLevel></Color>"
+                ).encode("utf-8")
+                _dispatch("image_color", f"http://{ip}/ISAPI/Image/channels/{channel}/color", "PUT", xml)
+            elif is_dahua:
+                ch0 = max(0, channel - 1)
+                _dispatch(
+                    "image_color",
+                    f"http://{ip}/cgi-bin/configManager.cgi?action=setConfig&VideoColor[{ch0}][0].Brightness={br}&VideoColor[{ch0}][0].Contrast={ct}&VideoColor[{ch0}][0].Saturation={st}",
+                    "GET",
+                )
+
+        # 2. Day / Night IR-Cut Filter (Hikvision R6 ISAPI expects lowercase auto/day/night)
+        if "ir_mode" in dc:
+            ir_mode = str(dc.get("ir_mode") or "auto").lower()
+            self.set_night_vision("ir" if ir_mode == "night" else ("color" if ir_mode == "day" else "auto"))
+            if is_hik:
+                ircut_type = "night" if ir_mode == "night" else ("day" if ir_mode == "day" else "auto")
+                xml = f'<?xml version="1.0" encoding="UTF-8"?><IrcutFilter><IrcutFilterType>{ircut_type}</IrcutFilterType></IrcutFilter>'.encode("utf-8")
+                _dispatch("ircut", f"http://{ip}/ISAPI/Image/channels/{channel}/ircutFilter", "PUT", xml)
+            elif is_dahua:
+                dn_val = 2 if ir_mode == "night" else (1 if ir_mode == "day" else 0)
+                _dispatch("ircut", f"http://{ip}/cgi-bin/configManager.cgi?action=setConfig&VideoInDayNight[{max(0, channel-1)}].Mode={dn_val}", "GET")
+
+        # 3. WDR / Backlight
+        if "wdr" in dc and is_hik:
+            wdr_val = "open" if str(dc.get("wdr")).lower() in ("on", "auto", "open") else "close"
+            xml = f'<?xml version="1.0" encoding="UTF-8"?><WDR><mode>{wdr_val}</mode><WDRLevel>50</WDRLevel></WDR>'.encode("utf-8")
+            _dispatch("wdr", f"http://{ip}/ISAPI/Image/channels/{channel}/WDR", "PUT", xml)
+
+        # 4. Motion Detection (Armed + Sensitivity)
+        if ("motion_armed" in dc or "motion_sensitivity" in dc) and is_hik:
+            armed = "true" if dc.get("motion_armed", True) else "false"
+            sens = max(0, min(100, int(dc.get("motion_sensitivity", 65))))
+            xml = (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                f"<MotionDetection><enabled>{armed}</enabled>"
+                f"<MotionDetectionLayout><sensitivityLevel>{sens}</sensitivityLevel></MotionDetectionLayout>"
+                "</MotionDetection>"
+            ).encode("utf-8")
+            _dispatch("motion", f"http://{ip}/ISAPI/System/Video/inputs/channels/{channel}/motionDetection", "PUT", xml)
+
+        # 5. OSD / Channel Name
+        if camera_name and is_hik:
+            safe_name = (camera_name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))[:32]
+            xml = (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                f"<ChannelNameOverlay><enabled>true</enabled><channelName>{safe_name}</channelName></ChannelNameOverlay>"
+            ).encode("utf-8")
+            _dispatch("osd", f"http://{ip}/ISAPI/System/Video/inputs/channels/{channel}/overlays/channelName", "PUT", xml)
+
+        # 6. Audio Gain
+        if "audio_gain" in dc and is_hik:
+            gain = max(0, min(100, int(dc.get("audio_gain", 75))))
+            xml = f'<?xml version="1.0" encoding="UTF-8"?><AudioChannel><id>{channel}</id><enabled>true</enabled><AudioInboundChannel><inputVolume>{gain}</inputVolume></AudioInboundChannel></AudioChannel>'.encode("utf-8")
+            _dispatch("audio", f"http://{ip}/ISAPI/System/Audio/channels/{channel}", "PUT", xml)
+
+        synced = [k for k, v in results.items() if v.get("dispatched") and v.get("http_status") in (200, 201, 204)]
+        return {"status": "ok", "synced": synced, "results": results}
+
     def _send_authenticated_http_with_result(
         self,
         url: str,
@@ -1018,7 +1119,7 @@ class CameraStreamSession:
                 "-flags", "low_delay",
                 "-f", "h264",
                 "-i", "pipe:0",
-                "-vf", "scale='min(1280,iw)':-2:flags=fast_bilinear",
+                "-vf", f"scale='min({self._target_scale_width()},iw)':-2:flags=fast_bilinear",
                 "-f", "image2pipe",
                 "-vcodec", "mjpeg",
                 "-q:v", "4",
@@ -1199,7 +1300,14 @@ class CameraStreamSession:
         Hikvision R6 / Basic-Auth / special-character-password cameras.
         Discards backlogged/stale frames to guarantee true zero latency.
         """
-        transports = ["udp", "tcp", "http"]
+        dc = self.camera_info.get("device_config") or {}
+        pref_proto = str(dc.get("local_protocol") or "tcp").lower()
+        if pref_proto == "tcp":
+            transports = ["tcp", "udp", "http"]
+        elif pref_proto == "http":
+            transports = ["http", "tcp", "udp"]
+        else:
+            transports = ["udp", "tcp", "http"]
         current_transport_idx = 0
         backoff = 1.0
 
@@ -1209,8 +1317,11 @@ class CameraStreamSession:
             target_fps = min(30, max(5, int(self.camera_info.get("fps", 20) or 20)))
             fps = str(target_fps)
 
-            # Ensure unescaped '@' in password inside stream_url is safely URL-encoded for FFmpeg
-            effective_url = self.stream_url
+            # Respect stream_profile ("main" vs "sub") configured in Local Configuration
+            dc_now = self.camera_info.get("device_config") or {}
+            use_sub = str(dc_now.get("stream_profile") or "main").lower() == "sub"
+            sub_url = (self.camera_info.get("sub_stream_url") or "").strip()
+            effective_url = sub_url if (use_sub and sub_url) else self.stream_url
             m_rtsp = re.match(r"^(rtsps?://)(.+)(@[^/@]+)$", effective_url, re.IGNORECASE)
             if m_rtsp and ":" in m_rtsp.group(2):
                 scheme_p, userpass_p, hostpath_p = m_rtsp.groups()
@@ -1254,7 +1365,7 @@ class CameraStreamSession:
                 "-loglevel", "error",
                 *input_flags,
                 "-i", effective_url,
-                "-vf", "scale='min(1280,iw)':-2:flags=fast_bilinear",
+                "-vf", f"scale='min({self._target_scale_width()},iw)':-2:flags=fast_bilinear",
                 "-f", "image2pipe",
                 "-vcodec", "mjpeg",
                 "-q:v", "4",

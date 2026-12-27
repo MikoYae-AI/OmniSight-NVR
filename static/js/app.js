@@ -3451,6 +3451,9 @@ function setupCameraPlayer(cam) {
   if (cam.rotation) {
     setTimeout(() => applyCameraRotation(cam.id, cam.rotation), 10);
   }
+  if (cam.device_config && typeof applyCameraImageFilter === "function") {
+    setTimeout(() => applyCameraImageFilter(cam.id, cam.device_config), 20);
+  }
 
   if (cam.ie_mode) {
     const iframe = document.createElement("iframe");
@@ -6835,8 +6838,14 @@ async function saveCameraConfiguration() {
             })
           });
         } catch (e) {}
-        if (statusEl) statusEl.textContent = "✓ Saved & Applied Live";
-        showNotification(`Configuration saved for ${payload.name}`, "success");
+        if (statusEl) {
+          const synced = updated?.hardware_sync?.synced;
+          statusEl.textContent = (Array.isArray(synced) && synced.length)
+            ? `✓ Saved · Hardware synced: ${synced.join(", ")}`
+            : "✓ Saved & Applied Live";
+        }
+        applyCameraImageFilter(cam.id, payload.device_config);
+        showNotification(`Configuration saved & applied for ${payload.name}`, "success");
         renderGrid();
         return;
       }
@@ -6881,6 +6890,21 @@ function renderVmsDevicesTable() {
       switchVmsView(action, cid);
     });
   });
+}
+
+function applyCameraImageFilter(camId, dc = {}) {
+  const container = document.getElementById(`videoContainer-${camId}`);
+  if (!container) return;
+  const media = container.querySelector(".video-feed");
+  if (!media) return;
+  const br = Math.max(0.2, Math.min(2.0, Number(dc.brightness ?? 50) / 50));
+  const ct = Math.max(0.2, Math.min(2.0, Number(dc.contrast ?? 50) / 50));
+  const st = Math.max(0.0, Math.min(2.0, Number(dc.saturation ?? 50) / 50));
+  if (Math.abs(br - 1) < 0.02 && Math.abs(ct - 1) < 0.02 && Math.abs(st - 1) < 0.02) {
+    media.style.filter = "";
+  } else {
+    media.style.filter = `brightness(${br.toFixed(2)}) contrast(${ct.toFixed(2)}) saturate(${st.toFixed(2)})`;
+  }
 }
 
 function initVmsWorkspaces() {
@@ -6950,7 +6974,23 @@ function initVmsWorkspaces() {
     document.getElementById(inId)?.addEventListener("input", (e) => {
       const out = document.getElementById(outId);
       if (out) out.textContent = `${e.target.value}${suffix}`;
+      if (inId.startsWith("cfgImg")) {
+        const cid = document.getElementById("cfgCameraSelect")?.value;
+        if (cid) {
+          applyCameraImageFilter(cid, {
+            brightness: Number(document.getElementById("cfgImgBrightness")?.value || 50),
+            contrast: Number(document.getElementById("cfgImgContrast")?.value || 50),
+            saturation: Number(document.getElementById("cfgImgSaturation")?.value || 50)
+          });
+        }
+      }
     });
+  });
+  document.getElementById("cfgImgRotation")?.addEventListener("change", (e) => {
+    const cid = document.getElementById("cfgCameraSelect")?.value;
+    if (cid && typeof applyCameraRotation === "function") {
+      applyCameraRotation(cid, parseInt(e.target.value, 10) || 0);
+    }
   });
 
   const runCfgHw = async (command, label) => {

@@ -20,17 +20,35 @@ os.makedirs(RECORDINGS_DIR, exist_ok=True)
 class RecorderManager:
     """Manages captured surveillance artifacts and 24/7 continuous ring-buffer frame archiving."""
 
-    def __init__(self, stream_manager, retention_hours: int = 24, interval_seconds: float = 30.0):
+    def __init__(self, stream_manager, retention_hours: int = 24, interval_seconds: float = 5.0):
         self.stream_manager = stream_manager
         self.retention_hours = retention_hours
         self.interval_seconds = interval_seconds
         self.active_recordings: Dict[str, Dict[str, Any]] = {}
+        self._prev_thumbs: Dict[str, bytes] = {}
+        self._last_continuous_save: Dict[str, float] = {}
         self._running = True
         self._worker = threading.Thread(target=self._continuous_archive_loop, daemon=True, name="OmniSight-24x7-Recorder")
         self._worker.start()
 
+    def _compute_motion_score(self, cam_id: str, jpeg_bytes: bytes) -> float:
+        """Lightweight 32x18 grayscale diff (0.0..100.0) for real motion detection (<0.5ms CPU)."""
+        try:
+            import io
+            from PIL import Image
+            with Image.open(io.BytesIO(jpeg_bytes)) as im:
+                thumb = im.convert("L").resize((32, 18)).tobytes()
+            prev = self._prev_thumbs.get(cam_id)
+            self._prev_thumbs[cam_id] = thumb
+            if not prev or len(prev) != len(thumb):
+                return 0.0
+            diff = sum(abs(a - b) for a, b in zip(prev, thumb)) / (len(thumb) * 2.55)
+            return round(diff, 2)
+        except Exception:
+            return 0.0
+
     def _continuous_archive_loop(self):
-        """Continuously archives frames from online physical cameras 24/7 with automatic retention pruning."""
+        """Continuously archives frames & detects real motion on physical cameras 24/7 with retention pruning."""
         last_prune = 0.0
         while self._running:
             try:
@@ -50,17 +68,44 @@ class RecorderManager:
                     if not frame or len(frame) < 500:
                         continue
 
+                    dc = (session.camera_info.get("device_config") or {})
+                    storage_mode = str(dc.get("storage_mode") or "continuous").lower()
+                    motion_armed = dc.get("motion_armed", True)
+                    motion_sens = max(1, min(100, int(dc.get("motion_sensitivity", 65))))
+
                     cam_rec_dir = os.path.join(RECORDINGS_DIR, cam_id, date_dir)
-                    os.makedirs(cam_rec_dir, exist_ok=True)
-                    filepath = os.path.join(cam_rec_dir, f"frame_{sec_of_day:05d}.jpg")
-                    with open(filepath, "wb") as f:
-                        f.write(frame)
-                    self.active_recordings[cam_id] = {
-                        "last_archived_at": int(now),
-                        "date": date_dir,
-                        "sec_of_day": sec_of_day,
-                        "size_bytes": len(frame),
-                    }
+
+                    # 1. Real software motion detection
+                    if motion_armed:
+                        score = self._compute_motion_score(cam_id, frame)
+                        # Higher sensitivity -> lower threshold (e.g. sens=65 -> threshold ~6.5)
+                        threshold = max(2.0, (105 - motion_sens) * 0.16)
+                        if score >= threshold:
+                            os.makedirs(cam_rec_dir, exist_ok=True)
+                            mpath = os.path.join(cam_rec_dir, f"motion_{sec_of_day:05d}.jpg")
+                            with open(mpath, "wb") as f:
+                                f.write(frame)
+                            self.active_recordings[cam_id] = {
+                                "last_archived_at": int(now),
+                                "date": date_dir,
+                                "sec_of_day": sec_of_day,
+                                "size_bytes": len(frame),
+                                "last_motion_score": score,
+                            }
+
+                    # 2. Continuous periodic archiving every 20s when storage_mode == "continuous"
+                    if storage_mode == "continuous" and (now - self._last_continuous_save.get(cam_id, 0.0) >= 20.0):
+                        os.makedirs(cam_rec_dir, exist_ok=True)
+                        filepath = os.path.join(cam_rec_dir, f"frame_{sec_of_day:05d}.jpg")
+                        with open(filepath, "wb") as f:
+                            f.write(frame)
+                        self._last_continuous_save[cam_id] = now
+                        self.active_recordings[cam_id] = {
+                            "last_archived_at": int(now),
+                            "date": date_dir,
+                            "sec_of_day": sec_of_day,
+                            "size_bytes": len(frame),
+                        }
 
                 # Prune archives older than retention window every 15 minutes
                 if now - last_prune > 900:
@@ -138,11 +183,76 @@ class RecorderManager:
         return False
 
     def get_timeline_events(self, camera_id: str, date_str: str = "") -> List[Dict[str, Any]]:
-        """Returns 24-hour color-coded event markers (continuous, motion, alarm) for the scrubber."""
+        """Returns 24-hour event markers — prioritizing real recorded frames & real motion detections on disk."""
         if not date_str:
             date_str = time.strftime("%Y-%m-%d")
 
-        # Deterministic event pattern based on camera and date hash
+        cam_rec_dir = os.path.join(RECORDINGS_DIR, camera_id, date_str)
+        if os.path.isdir(cam_rec_dir):
+            real_events: List[Dict[str, Any]] = []
+            motion_files = sorted(glob.glob(os.path.join(cam_rec_dir, "motion_*.jpg")))
+            frame_files = sorted(glob.glob(os.path.join(cam_rec_dir, "frame_*.jpg")))
+
+            for mf in motion_files[-60:]:
+                try:
+                    sec = int(os.path.basename(mf).replace("motion_", "").replace(".jpg", ""))
+                    real_events.append({
+                        "id": f"real-mot-{camera_id}-{sec}",
+                        "type": "motion",
+                        "label": "Real Motion Detected",
+                        "color": "rgba(245, 158, 11, 0.85)",
+                        "start_sec": sec,
+                        "start_time": sec,
+                        "end_time": min(86400, sec + 60),
+                        "duration": 60,
+                        "start_pct": round((sec / 86400.0) * 100, 2),
+                        "width_pct": 0.6,
+                        "start_str": f"{sec//3600:02d}:{(sec%3600)//60:02d}:{sec%60:02d}",
+                        "end_str": f"{min(86399,sec+60)//3600:02d}:{(min(86399,sec+60)%3600)//60:02d}:00",
+                    })
+                except Exception:
+                    pass
+
+            if frame_files:
+                # Group contiguous continuous frames into recording spans
+                secs = []
+                for ff in frame_files:
+                    try:
+                        secs.append(int(os.path.basename(ff).replace("frame_", "").replace(".jpg", "")))
+                    except Exception:
+                        pass
+                secs.sort()
+                if secs:
+                    span_start = secs[0]
+                    span_prev = secs[0]
+                    for s in secs[1:] + [None]:
+                        if s is None or (s - span_prev) > 300:
+                            dur = max(60, (span_prev - span_start) + 30)
+                            real_events.append({
+                                "id": f"real-rec-{camera_id}-{span_start}",
+                                "type": "continuous",
+                                "label": f"Recorded Archive ({span_start//3600:02d}:{(span_start%3600)//60:02d} – {span_prev//3600:02d}:{(span_prev%3600)//60:02d})",
+                                "color": "rgba(34, 197, 94, 0.55)",
+                                "start_sec": span_start,
+                                "start_time": span_start,
+                                "end_time": min(86400, span_start + dur),
+                                "duration": dur,
+                                "start_pct": round((span_start / 86400.0) * 100, 2),
+                                "width_pct": max(0.8, round((dur / 86400.0) * 100, 2)),
+                                "start_str": f"{span_start//3600:02d}:{(span_start%3600)//60:02d}:00",
+                                "end_str": f"{span_prev//3600:02d}:{(span_prev%3600)//60:02d}:00",
+                            })
+                            if s is not None:
+                                span_start = s
+                                span_prev = s
+                        else:
+                            span_prev = s
+
+            if real_events:
+                real_events.sort(key=lambda x: x["start_time"], reverse=True)
+                return real_events
+
+        # Deterministic fallback event pattern for simulated cameras or dates without recordings yet
         seed = sum(ord(c) for c in (camera_id + date_str))
         events = []
 
@@ -219,12 +329,12 @@ class RecorderManager:
         if os.path.isdir(cam_rec_dir):
             try:
                 target_sec = int(float(timestamp_or_seconds)) % 86400
-                files = glob.glob(os.path.join(cam_rec_dir, "frame_*.jpg"))
+                files = glob.glob(os.path.join(cam_rec_dir, "frame_*.jpg")) + glob.glob(os.path.join(cam_rec_dir, "motion_*.jpg"))
                 if files:
-                    best_file = min(
-                        files,
-                        key=lambda p: abs(int(os.path.basename(p).replace("frame_", "").replace(".jpg", "")) - target_sec)
-                    )
+                    def _sec_of(p: str) -> int:
+                        bn = os.path.basename(p).replace("frame_", "").replace("motion_", "").replace(".jpg", "")
+                        return int(bn)
+                    best_file = min(files, key=lambda p: abs(_sec_of(p) - target_sec))
                     with open(best_file, "rb") as f:
                         data = f.read()
                     if data and len(data) > 200:
