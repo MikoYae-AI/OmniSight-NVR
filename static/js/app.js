@@ -1470,8 +1470,8 @@ const OWNER_IDENTIFIERS = [
 const OWNER_PI_RELAY_IP = "192.168.1.7";
 const OWNER_PI_RELAY_URL = "http://192.168.1.7:8080";
 // Salted PBKDF2-HMAC-SHA256 (100,000 iterations) — no plaintext password in source.
-const OWNER_PBKDF2_SALT_HEX = "ef028b5fa4e18c9f8c80f695e20759df";
-const OWNER_PBKDF2_HASH_HEX = "aef5f6de527fe2f4ad30009307896be3a44584b480389d67c136c2d3c38effa8";
+const OWNER_PBKDF2_SALT_HEX = "0629a59c784e69ec136a33b041f6a213";
+const OWNER_PBKDF2_HASH_HEX = "f53e868f43b9a0cedcfb6d02028530c06716cbf78efd58190f05f8d328ecb1dc";
 
 const ACCOUNT_SESSION_KEY = "omnisight_active_account_v3";
 const LOCAL_ACCOUNTS_KEY = "omnisight_accounts_v3";
@@ -1732,28 +1732,31 @@ async function fetchOwnerPiTunnelUrl() {
   return discovered.length ? discovered[0].url : "";
 }
 
-async function tryOwnerHubLogin(password, preferredHubUrl = "") {
+async function tryOwnerHubLogin(password, preferredHubUrl = "", preferredUsername = "NimuthuGanegoda") {
   const candidates = [];
   if (preferredHubUrl) candidates.push(preferredHubUrl.replace(/\/+$/, ""));
   if (window.location.protocol !== "https:") {
     if (isPageOnLocalOrigin()) candidates.push("");
     if (!candidates.includes(OWNER_PI_RELAY_URL)) candidates.push(OWNER_PI_RELAY_URL);
   }
+  const usernamesToTry = Array.from(new Set([preferredUsername, "NimuthuGanegoda", "admin"].filter(Boolean)));
   for (const base of candidates) {
-    try {
-      const url = base ? `${base}/api/auth/login` : "/api/auth/login";
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: "admin", password })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data && data.token) {
-          return { ok: true, token: data.token, hubUrl: base, username: data.username || "admin" };
+    for (const uname of usernamesToTry) {
+      try {
+        const url = base ? `${base}/api/auth/login` : "/api/auth/login";
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username: uname, password })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.token) {
+            return { ok: true, token: data.token, hubUrl: base, username: data.username || uname };
+          }
         }
-      }
-    } catch (e) {}
+      } catch (e) {}
+    }
   }
   return { ok: false };
 }
@@ -2018,7 +2021,7 @@ function initAccountGateAndTunnelSelector() {
         }
 
         if (!ownerVerified) {
-          const liveCheck = await tryOwnerHubLogin(password, piTunnelUrl);
+          const liveCheck = await tryOwnerHubLogin(password, piTunnelUrl, usernameInput);
           if (liveCheck.ok) {
             ownerVerified = true;
             authToken = liveCheck.token;
@@ -2903,23 +2906,27 @@ async function detectBackend(accountPlan = null, ownerPasswordForHub = "") {
           } catch (e) {}
         }
         if (!sessionValid && ownerMode && ownerPasswordForHub) {
-          try {
-            const loginRes = await fetch(apiUrl("/api/auth/login"), {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ username: "admin", password: ownerPasswordForHub })
-            });
-            if (loginRes.ok) {
-              const loginData = await loginRes.json();
-              if (loginData && loginData.token) {
-                authToken = loginData.token;
-                sessionStorage.setItem("omnisight_token", authToken);
-                localStorage.setItem("omnisight_token", authToken);
-                sessionValid = true;
-                updateAuthUI(true, activeAccountSession?.username || loginData.username);
+          const hubUsers = Array.from(new Set([activeAccountSession?.username, "NimuthuGanegoda", "admin"].filter(Boolean)));
+          for (const hubUser of hubUsers) {
+            try {
+              const loginRes = await fetch(apiUrl("/api/auth/login"), {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ username: hubUser, password: ownerPasswordForHub })
+              });
+              if (loginRes.ok) {
+                const loginData = await loginRes.json();
+                if (loginData && loginData.token) {
+                  authToken = loginData.token;
+                  sessionStorage.setItem("omnisight_token", authToken);
+                  localStorage.setItem("omnisight_token", authToken);
+                  sessionValid = true;
+                  updateAuthUI(true, activeAccountSession?.username || loginData.username);
+                  break;
+                }
               }
-            }
-          } catch (e) {}
+            } catch (e) {}
+          }
         }
         if (!sessionValid) {
           authToken = "";
