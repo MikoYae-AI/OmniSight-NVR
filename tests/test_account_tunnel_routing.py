@@ -77,6 +77,15 @@ class TestAccountTunnelRouting(unittest.TestCase):
         fn = extract_function(source, "detectBackend")
         self.assertNotIn("admin123", fn)
 
+    def test_app_js_and_active_tunnel_json_are_syntactically_valid(self):
+        tunnel_path = os.path.join(REPO_ROOT, "data", "active_tunnel.json")
+        with open(tunnel_path, "r", encoding="utf-8") as fh:
+            meta = json.load(fh)
+        self.assertIn("cloud_url", meta)
+        if NODE:
+            res = subprocess.run([NODE, "--check", APP_JS], capture_output=True, text=True, timeout=15)
+            self.assertEqual(res.returncode, 0, f"app.js syntax error:\n{res.stderr}")
+
     @unittest.skipUnless(NODE, "node is required to execute JS routing helpers")
     def test_owner_vs_non_owner_tunnel_routing_rules(self):
         source = read(APP_JS)

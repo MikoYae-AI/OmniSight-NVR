@@ -3460,14 +3460,6 @@ function setupCameraPlayer(cam) {
             const fpsLabel = liveFps ? `${liveFps} FPS LIVE` : `${cam.fps || 25} FPS LIVE`;
             hudEl.textContent = `${img.naturalWidth}×${img.naturalHeight} HD • ${fpsLabel}`;
           }
-          pollingIntervals[cam.id] = setTimeout(pullNextFrame, 20);
-        };
-        preload.onerror = () => {
-          frameInFlight = false;
-          if (!img.isConnected) return;
-          pollingIntervals[cam.id] = setTimeout(pullNextFrame, 500);
-        };
-        preload.src = nextUrl;
         }
       };
       img.src = nextBlobUrl;

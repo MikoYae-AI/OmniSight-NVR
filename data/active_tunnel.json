@@ -1,11 +1,4 @@
 {
-  "cloud_url": "https://voluntary-satisfaction-sterling-editing.trycloudflare.com",
-  "tailscale_dns": "hp250.tailccebcc.ts.net",
-  "tailscale_url": "http://hp250.tailccebcc.ts.net:8080",
-  "directory_url": "http://hp250.tailccebcc.ts.net:8080/OmniSight-NVR/",
-  "tailscale_https_url": "https://hp250.tailccebcc.ts.net",
-  "updated_at": 1794595571
-}
   "cloud_url": "https://movers-thinking-minimal-bean.trycloudflare.com",
   "relay_ip": "192.168.1.7",
   "local_url": "http://192.168.1.7:8080",
