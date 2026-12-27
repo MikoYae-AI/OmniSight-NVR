@@ -3492,12 +3492,13 @@ function setupCameraPlayer(cam) {
     setTimeout(() => applyCameraImageFilter(cam.id, cam.device_config), 20);
   }
 
-  if (cam.ie_mode) {
+  const isActualIeBrowser = /MSIE |Trident\//i.test(navigator.userAgent || "");
+  if (cam.ie_mode && isActualIeBrowser) {
     const iframe = document.createElement("iframe");
     iframe.className = "video-feed ie-inline-portal";
     iframe.style.cssText = "width:100%;height:100%;border:0;display:block;background:#000;position:relative;z-index:2;";
     iframe.src = localApiAvailable
-      ? apiUrl(`/api/cameras/${encodeURIComponent(cam.id)}/ie-portal?token=${encodeURIComponent(authToken)}`)
+      ? apiUrl(`/api/cameras/${encodeURIComponent(cam.id)}/ie-portal?embed=1&token=${encodeURIComponent(authToken)}`)
       : `http://${cam.ip || "192.168.1.13"}/doc/page/preview.asp`;
     container.insertBefore(iframe, container.firstChild);
     return;

@@ -1709,24 +1709,26 @@ class OmniSightHandler(BaseHTTPRequestHandler):
         isapi_snap_url = f"/api/cameras/{cam_id}/ie-proxy/ISAPI/Streaming/channels/{channel}01/picture?token={urllib.parse.quote(token)}"
         plugin_dl_url = f"/api/cameras/{cam_id}/ie-plugin?token={urllib.parse.quote(token)}"
         initial_mode = (query.get("mode", [""])[0] or "").strip().lower()
+        embed_clean = (query.get("embed", [""])[0] or "").strip() in ("1", "true", "yes")
+        bar_style = "display:none;" if embed_clean else ""
 
         html = f"""<!DOCTYPE html>
 <html>
 <head>
   <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
   <meta http-equiv="X-UA-Compatible" content="IE=edge,EmulateIE11" />
-  <title>{cam_name} — OmniSight NVR · IE / ActiveX &amp; Universal Stream Portal</title>
+  <title>{cam_name} — OmniSight NVR · Stream Portal</title>
   <style>
     body {{ margin: 0; background: #000000; color: #f5f5f7; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", "Segoe UI", sans-serif; display: flex; flex-direction: column; height: 100vh; overflow: hidden; -webkit-font-smoothing: antialiased; }}
-    .ie-bar {{ display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 18px; background: rgba(28, 28, 30, 0.82); -webkit-backdrop-filter: blur(28px) saturate(190%); backdrop-filter: blur(28px) saturate(190%); border-bottom: 1px solid rgba(255,255,255,0.12); font-size: 12px; flex-wrap: wrap; }}
+    .ie-bar {{ {bar_style} display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 18px; background: rgba(28, 28, 30, 0.82); -webkit-backdrop-filter: blur(28px) saturate(190%); backdrop-filter: blur(28px) saturate(190%); border-bottom: 1px solid rgba(255,255,255,0.12); font-size: 12px; flex-wrap: wrap; }}
     .ie-title {{ font-weight: 600; color: #f5f5f7; display: flex; align-items: center; gap: 10px; letter-spacing: -0.01em; }}
     .ie-badge {{ background: rgba(10, 132, 255, 0.16); color: #64d2ff; border: 1px solid rgba(10, 132, 255, 0.38); padding: 3px 9px; border-radius: 980px; font-size: 11px; font-weight: 600; }}
     .ie-actions {{ display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }}
     .ie-btn {{ background: rgba(255,255,255,0.08); color: #f5f5f7; border: 1px solid rgba(255,255,255,0.14); padding: 6px 12px; border-radius: 980px; font-size: 11px; font-weight: 500; cursor: pointer; text-decoration: none; transition: all 0.18s ease; }}
     .ie-btn:hover, .ie-btn.active {{ background: #0a84ff; border-color: #0a84ff; color: #ffffff; box-shadow: 0 2px 10px rgba(10, 132, 255, 0.35); }}
     .ie-stage {{ flex: 1; position: relative; display: flex; align-items: center; justify-content: center; background: #000000; overflow: hidden; }}
-    .ie-stage img {{ width: 100%; height: 100%; object-fit: contain; }}
-    .ie-status {{ position: absolute; bottom: 14px; left: 16px; background: rgba(28, 28, 30, 0.78); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,0.14); padding: 6px 12px; border-radius: 980px; font-size: 11px; font-family: "SF Mono", Menlo, Consolas, monospace; color: #30d158; pointer-events: none; }}
+    .ie-stage img {{ width: 100%; height: 100%; object-fit: cover; }}
+    .ie-status {{ {bar_style} position: absolute; bottom: 14px; left: 16px; background: rgba(28, 28, 30, 0.78); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,0.14); padding: 6px 12px; border-radius: 980px; font-size: 11px; font-family: "SF Mono", Menlo, Consolas, monospace; color: #30d158; pointer-events: none; }}
   </style>
 </head>
 <body>
