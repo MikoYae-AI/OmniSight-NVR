@@ -269,6 +269,28 @@ class HomeKitBridgeManager:
             sources.append(f"rtsp://{user}:{pwd}@{ip}:{port}/Streaming/Channels/101")
         return sources
 
+    def _build_snapshot_source(self, cam: Dict[str, Any]) -> str:
+        snap_url = str(cam.get("snapshot_url") or "").strip()
+        if not snap_url or snap_url.startswith("sim://"):
+            return ""
+        if "@" not in snap_url and cam.get("username"):
+            import urllib.parse
+            parsed = urllib.parse.urlparse(snap_url)
+            if parsed.scheme in ("http", "https") and parsed.hostname:
+                user_q = urllib.parse.quote(str(cam.get("username") or ""), safe="")
+                pass_q = urllib.parse.quote(str(cam.get("password") or ""), safe="")
+                auth = f"{user_q}:{pass_q}@" if pass_q else f"{user_q}@"
+                host_port = f"{parsed.hostname}:{parsed.port}" if parsed.port else parsed.hostname
+                snap_url = urllib.parse.urlunparse((
+                    parsed.scheme,
+                    f"{auth}{host_port}",
+                    parsed.path,
+                    parsed.params,
+                    parsed.query,
+                    parsed.fragment,
+                ))
+        return snap_url
+
     def write_go2rtc_config(self, preserve_pairings: bool = True) -> List[Dict[str, Any]]:
         """Render data/go2rtc_homekit.yaml from current OmniSight cameras."""
         existing_pairings = self._extract_existing_pairings() if preserve_pairings else {}
@@ -297,11 +319,19 @@ class HomeKitBridgeManager:
 
             stream_key = _safe_stream_key(cam["id"])
             stream_count += 1
+            primary_rtsp = sources[0]
+            snap_source = self._build_snapshot_source(cam)
             lines.append(f"  {stream_key}:")
             for src in sources:
                 lines.append(f"    - {_yaml_quote(src)}")
-            # Ensure HomeKit-compatible Opus audio alongside passthrough H.264 video
-            lines.append(f"    - {_yaml_quote(f'ffmpeg:{stream_key}#video=copy#audio=opus')}")
+            # Transcode camera audio (e.g., Hikvision G726-16 / PCMU) directly from RTSP to Opus
+            # (reading directly from RTSP avoids go2rtc's NUT pipe rejecting G726-16).
+            lines.append(f"    - {_yaml_quote(f'ffmpeg:{primary_rtsp}#audio=opus')}")
+            # Provide a fast JPEG/MJPEG snapshot source so Apple Home tiles refresh live every ~10s
+            if snap_source:
+                lines.append(f"    - {_yaml_quote(snap_source)}")
+            else:
+                lines.append(f"    - {_yaml_quote(f'ffmpeg:{primary_rtsp}#video=mjpeg')}")
 
             pin = sanitize_homekit_pin(meta.get("pin"))
             dev_id = meta.get("device_id") or _deterministic_device_id(cam["id"])
