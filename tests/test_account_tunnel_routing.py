@@ -99,6 +99,7 @@ class TestAccountTunnelRouting(unittest.TestCase):
 
         const out = {{
           ownerCheckNimuthu: isOwnerIdentifier("Nimuthu "),
+          ownerCheckNimuthuGanegoda: isOwnerIdentifier("NimuthuGanegoda"),
           ownerCheckEmail: isOwnerIdentifier("nimuthumethsenganegoda@gmail.com"),
           ownerCheckMiko: isOwnerIdentifier("MikoYae-AI"),
           ownerCheckAdmin: isOwnerIdentifier("admin"),
@@ -167,6 +168,7 @@ class TestAccountTunnelRouting(unittest.TestCase):
         data = json.loads(res.stdout.strip().splitlines()[-1])
 
         self.assertTrue(data["ownerCheckNimuthu"])
+        self.assertTrue(data["ownerCheckNimuthuGanegoda"])
         self.assertTrue(data["ownerCheckEmail"])
         self.assertTrue(data["ownerCheckMiko"])
         self.assertTrue(data["ownerCheckAdmin"])

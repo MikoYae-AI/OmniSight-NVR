@@ -1462,6 +1462,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 // ─────────────────────────────────────────────────────────────────────────────
 const OWNER_IDENTIFIERS = [
   "nimuthu",
+  "nimuthuganegoda",
   "nimuthumethsenganegoda@gmail.com",
   "mikoyae-ai",
   "admin"
@@ -1899,6 +1900,11 @@ async function bootstrapAccountSession(ownerPasswordForHub = "") {
     showAccountGate("signin");
     return;
   }
+  // Automatically recognize owner usernames even if created before owner list update
+  if (session.role !== "owner" && (isOwnerIdentifier(session.username) || isOwnerIdentifier(session.identifier))) {
+    session.role = "owner";
+    setActiveAccountSession(session, true);
+  }
   activeAccountSession = session;
   updateAuthUI(true, session.username);
   updateAccountRouteBanner();
@@ -1997,6 +2003,18 @@ function initAccountGateAndTunnelSelector() {
         let piTunnelUrl = "";
         if (!ownerVerified || IS_GITHUB_PAGES || window.location.protocol === "https:") {
           piTunnelUrl = await fetchOwnerPiTunnelUrl();
+        }
+
+        if (!ownerVerified) {
+          // Also allow a matching locally registered account password for this owner username
+          const localAccounts = getRegisteredLocalAccounts();
+          const localMatch = localAccounts.find((a) => a.username.toLowerCase() === usernameInput.toLowerCase());
+          if (localMatch) {
+            const localComputed = await hashLocalAccountPassword(password, localMatch.saltHex);
+            if (localComputed === localMatch.hash) {
+              ownerVerified = true;
+            }
+          }
         }
 
         if (!ownerVerified) {
