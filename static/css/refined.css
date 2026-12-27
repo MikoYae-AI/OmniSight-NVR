@@ -1825,3 +1825,413 @@ input[type="checkbox"] {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ============================================================================
+ * OmniSight NVR 3.0 — Obsidian Glass Remake, Account Gate & Tunnel Selector
+ * ============================================================================ */
+
+body.theme-field {
+  background:
+    radial-gradient(1200px 600px at 12% -10%, rgba(10, 132, 255, 0.14), transparent 60%),
+    radial-gradient(900px 520px at 88% 0%, rgba(191, 90, 242, 0.11), transparent 58%),
+    #06070a;
+}
+
+body.account-locked .app-container {
+  filter: blur(16px) brightness(0.45);
+  pointer-events: none;
+  user-select: none;
+  transform: scale(0.99);
+  transition: filter 0.35s ease, transform 0.35s ease;
+}
+
+.gate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(5, 6, 10, 0.82);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  backdrop-filter: blur(28px) saturate(160%);
+  overflow-y: auto;
+}
+
+.gate-overlay.hidden {
+  display: none !important;
+}
+
+.gate-ambient {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(560px 400px at 25% 20%, rgba(10, 132, 255, 0.22), transparent 70%),
+    radial-gradient(520px 380px at 78% 76%, rgba(191, 90, 242, 0.18), transparent 70%),
+    radial-gradient(420px 320px at 52% 48%, rgba(48, 209, 88, 0.08), transparent 70%);
+}
+
+.gate-card {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  padding: 28px;
+  border-radius: 24px;
+  background: linear-gradient(160deg, rgba(24, 26, 36, 0.92), rgba(12, 13, 19, 0.96));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    0 32px 80px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  animation: gateCardIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gate-card-wide {
+  max-width: 680px;
+}
+
+@keyframes gateCardIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.gate-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.gate-emblem {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, rgba(10, 132, 255, 0.24), rgba(191, 90, 242, 0.22));
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 8px 24px rgba(10, 132, 255, 0.22);
+}
+
+.gate-emblem .brand-mark {
+  width: 28px;
+  height: 28px;
+}
+
+.gate-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #f5f5f7;
+}
+
+.gate-title span {
+  color: #0a84ff;
+  font-weight: 600;
+}
+
+.gate-title-sm {
+  margin: 4px 0 6px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #f5f5f7;
+}
+
+.gate-kicker {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #64d2ff;
+}
+
+.gate-subtitle {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #98989d;
+}
+
+.gate-top-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.gate-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.gate-tab {
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #98989d;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.gate-tab.active {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.13);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+
+.gate-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.gate-form.hidden {
+  display: none !important;
+}
+
+.gate-form input[type="text"],
+.gate-form input[type="password"],
+.ts-url-panel input[type="text"] {
+  width: 100%;
+  padding: 11px 13px;
+  font-size: 13px;
+  border-radius: 11px;
+  background: rgba(6, 7, 11, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.gate-remember {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #aeaeb2;
+  cursor: pointer;
+}
+
+.gate-remember input {
+  width: auto;
+}
+
+.btn-gate-primary {
+  width: 100%;
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #0a84ff, #5e5ce6);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  box-shadow: 0 10px 26px rgba(10, 132, 255, 0.34);
+  transition: transform 0.16s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.btn-gate-primary:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+  box-shadow: 0 14px 32px rgba(10, 132, 255, 0.44);
+}
+
+.btn-gate-inline {
+  width: auto;
+  min-width: 210px;
+}
+
+.gate-routing-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #aeaeb2;
+}
+
+.gate-note-dot {
+  flex: 0 0 8px;
+  width: 8px;
+  height: 8px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: #30d158;
+  box-shadow: 0 0 10px rgba(48, 209, 88, 0.8);
+}
+
+.gate-note-dot.user-dot {
+  background: #64d2ff;
+  box-shadow: 0 0 10px rgba(100, 210, 255, 0.8);
+}
+
+.tunnel-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.tunnel-mode-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 15px 14px;
+  text-align: left;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  color: #f5f5f7;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.tunnel-mode-card:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.22);
+  transform: translateY(-1px);
+}
+
+.tunnel-mode-card.active {
+  background: linear-gradient(155deg, rgba(10, 132, 255, 0.20), rgba(94, 92, 230, 0.14));
+  border-color: rgba(10, 132, 255, 0.72);
+  box-shadow: 0 0 0 1px rgba(10, 132, 255, 0.35), 0 10px 28px rgba(10, 132, 255, 0.18);
+}
+
+.tm-icon {
+  font-size: 20px;
+}
+
+.tm-title {
+  font-size: 13px;
+  font-weight: 650;
+  color: #ffffff;
+}
+
+.tm-desc {
+  font-size: 11px;
+  line-height: 1.45;
+  color: #a1a1a6;
+}
+
+.tm-desc code {
+  color: #64d2ff;
+  font-size: 10.5px;
+}
+
+.ts-url-panel {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.ts-url-panel.hidden {
+  display: none !important;
+}
+
+.ts-input-row {
+  display: flex;
+  gap: 8px;
+}
+
+.ts-probe-result {
+  display: block;
+  min-height: 16px;
+  margin-top: 6px;
+  font-size: 11.5px;
+  font-family: var(--font-mono);
+  color: #98989d;
+}
+
+.ts-probe-result.ok {
+  color: #30d158;
+}
+
+.ts-probe-result.err {
+  color: #ff453a;
+}
+
+.gate-footer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Navbar Account & Route Pill Polish */
+.route-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  font-family: var(--font-mono);
+  cursor: pointer;
+  border: 1px solid rgba(100, 210, 255, 0.32);
+  background: rgba(10, 132, 255, 0.14);
+  color: #64d2ff;
+  transition: all 0.2s ease;
+}
+
+.route-pill.owner-route {
+  border-color: rgba(48, 209, 88, 0.42);
+  background: rgba(48, 209, 88, 0.14);
+  color: #30d158;
+}
+
+.route-pill:hover {
+  filter: brightness(1.15);
+}
+
+.user-badge.owner-badge {
+  border-color: rgba(255, 214, 10, 0.38);
+  background: rgba(255, 214, 10, 0.12);
+  color: #ffd60a;
+}
+
+@media (max-width: 680px) {
+  .tunnel-mode-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .gate-card {
+    padding: 20px;
+  }
+
+  .gate-footer-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .btn-gate-inline {
+    width: 100%;
+  }
+}

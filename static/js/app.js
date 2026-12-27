@@ -1450,13 +1450,770 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   initClock();
   initFirebaseAuth();
-  await detectBackend();
   attachEventListeners();
+  initAccountGateAndTunnelSelector();
+  await bootstrapAccountSession();
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// OmniSight 3.0 — Multi-Account Gate & Per-User Tunnel Router
+// Owner sign-in automatically binds to Raspberry Pi relay (192.168.1.7 / tunnel).
+// Non-owner accounts never receive the owner's Pi tunnel and choose their own.
+// ─────────────────────────────────────────────────────────────────────────────
+const OWNER_IDENTIFIERS = [
+  "nimuthu",
+  "nimuthumethsenganegoda@gmail.com",
+  "mikoyae-ai",
+  "admin"
+];
+const OWNER_PI_RELAY_IP = "192.168.1.7";
+const OWNER_PI_RELAY_URL = "http://192.168.1.7:8080";
+// Salted PBKDF2-HMAC-SHA256 (100,000 iterations) — no plaintext password in source.
+const OWNER_PBKDF2_SALT_HEX = "ef028b5fa4e18c9f8c80f695e20759df";
+const OWNER_PBKDF2_HASH_HEX = "aef5f6de527fe2f4ad30009307896be3a44584b480389d67c136c2d3c38effa8";
+
+const ACCOUNT_SESSION_KEY = "omnisight_active_account_v3";
+const LOCAL_ACCOUNTS_KEY = "omnisight_accounts_v3";
+const USER_TUNNEL_KEY_PREFIX = "omnisight_user_tunnel_v3_";
+
+let activeAccountSession = null;
+let selectedTunnelMode = "cloudflare";
+let cloudRelayPollIntervalId = null;
+
+function isOwnerIdentifier(identifier) {
+  const normalized = (identifier || "").trim().toLowerCase();
+  return OWNER_IDENTIFIERS.includes(normalized);
+}
+
+function resolveAccountTunnelPlan(account, options = {}) {
+  if (!account || !account.username) {
+    return {
+      authenticated: false,
+      role: null,
+      autoPi: false,
+      requiresAccountGate: true,
+      requiresSelector: false,
+      primaryUrl: "",
+      candidates: []
+    };
+  }
+
+  const pageProtocol = options.pageProtocol || "https:";
+  const isHttps = pageProtocol === "https:";
+  const piRelayUrl = (options.piRelayUrl || OWNER_PI_RELAY_URL).replace(/\/+$/, "");
+  const discoveredPiTunnel = (options.discoveredPiTunnel || "").trim().replace(/\/+$/, "");
+  const savedHub = (options.savedHub || "").trim().replace(/\/+$/, "");
+
+  if (account.role === "owner") {
+    const candidates = [];
+    if (isHttps) {
+      if (discoveredPiTunnel && discoveredPiTunnel.startsWith("https://")) {
+        candidates.push(discoveredPiTunnel);
+      }
+      if (savedHub && savedHub.startsWith("https://") && !candidates.includes(savedHub)) {
+        candidates.push(savedHub);
+      }
+    } else {
+      if (options.localOrigin) {
+        candidates.push("");
+      }
+      if (!candidates.includes(piRelayUrl)) {
+        candidates.push(piRelayUrl);
+      }
+      if (discoveredPiTunnel && discoveredPiTunnel.startsWith("https://") && !candidates.includes(discoveredPiTunnel)) {
+        candidates.push(discoveredPiTunnel);
+      }
+    }
+    return {
+      authenticated: true,
+      role: "owner",
+      autoPi: true,
+      requiresAccountGate: false,
+      requiresSelector: false,
+      relayIp: OWNER_PI_RELAY_IP,
+      mode: "pi_auto",
+      primaryUrl: candidates[0] !== undefined ? candidates[0] : piRelayUrl,
+      candidates
+    };
+  }
+
+  // Non-owner account: strictly isolated — NEVER auto-route to owner's Pi tunnel or 192.168.1.7.
+  const userMode = (options.userTunnelMode || "").trim();
+  const userUrl = (options.userSavedTunnel || "").trim().replace(/\/+$/, "");
+
+  if (userMode === "standalone") {
+    return {
+      authenticated: true,
+      role: "user",
+      autoPi: false,
+      requiresAccountGate: false,
+      requiresSelector: false,
+      mode: "standalone",
+      primaryUrl: "",
+      candidates: []
+    };
+  }
+
+  if (userUrl) {
+    return {
+      authenticated: true,
+      role: "user",
+      autoPi: false,
+      requiresAccountGate: false,
+      requiresSelector: false,
+      mode: userMode || (userUrl.startsWith("https://") ? "cloudflare" : "lan"),
+      primaryUrl: userUrl,
+      candidates: [userUrl]
+    };
+  }
+
+  return {
+    authenticated: true,
+    role: "user",
+    autoPi: false,
+    requiresAccountGate: false,
+    requiresSelector: true,
+    mode: "unconfigured",
+    primaryUrl: "",
+    candidates: []
+  };
+}
+
+function isActiveAccountOwner() {
+  return !!(activeAccountSession && activeAccountSession.role === "owner");
+}
+
+function hexToBytes(hex) {
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < hex.length; i += 2) {
+    bytes[i / 2] = parseInt(hex.slice(i, i + 2), 16);
+  }
+  return bytes;
+}
+
+function bytesToHex(bytes) {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function derivePbkdf2Hex(password, saltHex) {
+  if (!window.crypto || !window.crypto.subtle) {
+    return null;
+  }
+  const enc = new TextEncoder();
+  const keyMaterial = await window.crypto.subtle.importKey(
+    "raw",
+    enc.encode(password),
+    { name: "PBKDF2" },
+    false,
+    ["deriveBits"]
+  );
+  const bits = await window.crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      salt: hexToBytes(saltHex),
+      iterations: 100000,
+      hash: "SHA-256"
+    },
+    keyMaterial,
+    256
+  );
+  return bytesToHex(new Uint8Array(bits));
+}
+
+// Lightweight fallback digest for non-secure HTTP LAN contexts where SubtleCrypto is disabled
+function fallbackSimpleHash(str) {
+  let h1 = 0xdeadbeef ^ str.length;
+  let h2 = 0x41c6ce57 ^ str.length;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(16, "0");
+}
+
+function generateSaltHex() {
+  if (window.crypto && window.crypto.getRandomValues) {
+    const buf = new Uint8Array(16);
+    window.crypto.getRandomValues(buf);
+    return bytesToHex(buf);
+  }
+  return (Date.now().toString(16) + Math.random().toString(16).slice(2)).padEnd(32, "0").slice(0, 32);
+}
+
+async function hashLocalAccountPassword(password, saltHex) {
+  const pbkdf2 = await derivePbkdf2Hex(password, saltHex);
+  if (pbkdf2) return `pbkdf2:${pbkdf2}`;
+  return `fb:${fallbackSimpleHash(saltHex + ":" + password)}`;
+}
+
+function getRegisteredLocalAccounts() {
+  try {
+    const raw = localStorage.getItem(LOCAL_ACCOUNTS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveRegisteredLocalAccounts(accounts) {
+  localStorage.setItem(LOCAL_ACCOUNTS_KEY, JSON.stringify(accounts));
+}
+
+function getActiveAccountSession() {
+  for (const store of [sessionStorage, localStorage]) {
+    try {
+      const raw = store.getItem(ACCOUNT_SESSION_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.username && parsed.role) return parsed;
+      }
+    } catch (e) {}
+  }
+  return null;
+}
+
+function setActiveAccountSession(session, remember = true) {
+  activeAccountSession = session;
+  const serialized = JSON.stringify(session);
+  sessionStorage.setItem(ACCOUNT_SESSION_KEY, serialized);
+  if (remember) {
+    localStorage.setItem(ACCOUNT_SESSION_KEY, serialized);
+  } else {
+    localStorage.removeItem(ACCOUNT_SESSION_KEY);
+  }
+}
+
+function clearActiveAccountSession() {
+  activeAccountSession = null;
+  sessionStorage.removeItem(ACCOUNT_SESSION_KEY);
+  localStorage.removeItem(ACCOUNT_SESSION_KEY);
+}
+
+function getAccountTunnelConfig(username) {
+  if (!username) return null;
+  try {
+    const raw = localStorage.getItem(USER_TUNNEL_KEY_PREFIX + username.trim().toLowerCase());
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function saveAccountTunnelConfig(username, cfg) {
+  if (!username) return;
+  localStorage.setItem(USER_TUNNEL_KEY_PREFIX + username.trim().toLowerCase(), JSON.stringify(cfg));
+}
+
+async function fetchOwnerPiTunnelUrl() {
+  const endpoints = [
+    { url: "https://api.github.com/repos/MikoYae-AI/OmniSight-NVR/contents/data/active_tunnel.json", headers: { "Accept": "application/vnd.github.v3.raw" } },
+    { url: "https://raw.githubusercontent.com/MikoYae-AI/OmniSight-NVR/main/data/active_tunnel.json", headers: {} },
+    { url: "data/active_tunnel.json", headers: {} }
+  ];
+  const discovered = [];
+  for (const ep of endpoints) {
+    try {
+      const sep = ep.url.includes("?") ? "&" : "?";
+      const res = await fetch(`${ep.url}${sep}_t=${Date.now()}`, { cache: "no-cache", headers: ep.headers });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.cloud_url && data.cloud_url.startsWith("https://")) {
+          discovered.push({ url: data.cloud_url.replace(/\/+$/, ""), ts: Number(data.updated_at || 0) });
+        }
+      }
+    } catch (e) {}
+  }
+  discovered.sort((a, b) => b.ts - a.ts);
+  return discovered.length ? discovered[0].url : "";
+}
+
+async function tryOwnerHubLogin(password, preferredHubUrl = "") {
+  const candidates = [];
+  if (preferredHubUrl) candidates.push(preferredHubUrl.replace(/\/+$/, ""));
+  if (window.location.protocol !== "https:") {
+    if (isPageOnLocalOrigin()) candidates.push("");
+    if (!candidates.includes(OWNER_PI_RELAY_URL)) candidates.push(OWNER_PI_RELAY_URL);
+  }
+  for (const base of candidates) {
+    try {
+      const url = base ? `${base}/api/auth/login` : "/api/auth/login";
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: "admin", password })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.token) {
+          return { ok: true, token: data.token, hubUrl: base, username: data.username || "admin" };
+        }
+      }
+    } catch (e) {}
+  }
+  return { ok: false };
+}
+
+function updateAccountRouteBanner() {
+  const routePill = document.getElementById("activeTunnelRoutePill");
+  const heroPiLink = document.getElementById("heroTailscaleDirLink");
+  const switchBtn = document.getElementById("btnSwitchTunnelNav");
+  if (!activeAccountSession) {
+    if (routePill) routePill.classList.add("hidden");
+    if (heroPiLink) heroPiLink.classList.add("hidden");
+    return;
+  }
+
+  if (activeAccountSession.role === "owner") {
+    currentUserDisplay.classList.add("owner-badge");
+    currentUserDisplay.textContent = `👑 ${activeAccountSession.username}`;
+    if (routePill) {
+      routePill.classList.remove("hidden");
+      routePill.classList.add("owner-route");
+      routePill.textContent = `🍓 Pi Relay · ${OWNER_PI_RELAY_IP}`;
+      routePill.title = hubBaseUrl
+        ? `Auto-routed via Raspberry Pi (${OWNER_PI_RELAY_IP}) → ${hubBaseUrl}`
+        : `Auto-routed via Raspberry Pi (${OWNER_PI_RELAY_IP})`;
+    }
+    if (heroPiLink) {
+      heroPiLink.classList.remove("hidden");
+      heroPiLink.href = `${OWNER_PI_RELAY_URL}/OmniSight-NVR/`;
+      heroPiLink.textContent = `🍓 Pi Relay · ${OWNER_PI_RELAY_IP}:8080`;
+    }
+    if (switchBtn) switchBtn.classList.remove("hidden");
+  } else {
+    currentUserDisplay.classList.remove("owner-badge");
+    currentUserDisplay.textContent = `👤 ${activeAccountSession.username}`;
+    const userCfg = getAccountTunnelConfig(activeAccountSession.username);
+    if (routePill) {
+      routePill.classList.remove("hidden", "owner-route");
+      if (userCfg && userCfg.mode === "standalone") {
+        routePill.textContent = "🌐 Standalone Mode";
+      } else if (userCfg && userCfg.url) {
+        const shortHost = userCfg.url.replace(/^https?:\/\//, "").slice(0, 26);
+        routePill.textContent = `🔀 ${shortHost}`;
+      } else {
+        routePill.textContent = "🔀 Select Tunnel";
+      }
+      routePill.title = "Click to change your tunnel";
+    }
+    if (heroPiLink) {
+      heroPiLink.classList.add("hidden");
+    }
+    if (switchBtn) switchBtn.classList.remove("hidden");
+  }
+}
+
+function showAccountGate(initialTab = "signin") {
+  document.body.classList.add("account-locked");
+  document.getElementById("tunnelSelectorOverlay")?.classList.add("hidden");
+  const overlay = document.getElementById("accountGateOverlay");
+  if (overlay) overlay.classList.remove("hidden");
+  setAccountGateTab(initialTab);
+  const alertEl = document.getElementById("accountGateAlert");
+  if (alertEl) alertEl.classList.add("hidden");
+}
+
+function hideAccountGate() {
+  document.getElementById("accountGateOverlay")?.classList.add("hidden");
+  document.body.classList.remove("account-locked");
+}
+
+function setAccountGateTab(tab) {
+  const isSignUp = tab === "signup";
+  document.getElementById("tabGateSignIn")?.classList.toggle("active", !isSignUp);
+  document.getElementById("tabGateSignUp")?.classList.toggle("active", isSignUp);
+  document.getElementById("accountSignInForm")?.classList.toggle("hidden", isSignUp);
+  document.getElementById("accountSignUpForm")?.classList.toggle("hidden", !isSignUp);
+  document.getElementById("accountGateAlert")?.classList.add("hidden");
+}
+
+function showTunnelSelector(allowClose = false) {
+  document.body.classList.add("account-locked");
+  document.getElementById("accountGateOverlay")?.classList.add("hidden");
+  const overlay = document.getElementById("tunnelSelectorOverlay");
+  if (overlay) overlay.classList.remove("hidden");
+
+  const closeBtn = document.getElementById("btnTsClose");
+  if (closeBtn) closeBtn.classList.toggle("hidden", !allowClose);
+
+  const summary = document.getElementById("tsAccountSummary");
+  if (summary && activeAccountSession) {
+    summary.textContent = activeAccountSession.role === "owner"
+      ? `OWNER · ${activeAccountSession.username.toUpperCase()} (DEFAULT: PI ${OWNER_PI_RELAY_IP})`
+      : `ACCOUNT · ${activeAccountSession.username.toUpperCase()} · CUSTOM TUNNEL`;
+  }
+
+  const existingCfg = activeAccountSession ? getAccountTunnelConfig(activeAccountSession.username) : null;
+  const initialMode = existingCfg?.mode || (window.location.protocol === "https:" ? "cloudflare" : "lan");
+  selectTunnelModeCard(initialMode);
+
+  const input = document.getElementById("tsCustomUrlInput");
+  if (input) {
+    input.value = existingCfg?.url || "";
+  }
+  const probeEl = document.getElementById("tsProbeResult");
+  if (probeEl) {
+    probeEl.textContent = "";
+    probeEl.className = "ts-probe-result";
+  }
+  document.getElementById("tsAlert")?.classList.add("hidden");
+}
+
+function hideTunnelSelector() {
+  document.getElementById("tunnelSelectorOverlay")?.classList.add("hidden");
+  document.body.classList.remove("account-locked");
+}
+
+function selectTunnelModeCard(mode) {
+  selectedTunnelMode = mode;
+  document.querySelectorAll("#tunnelModeGrid .tunnel-mode-card").forEach((card) => {
+    card.classList.toggle("active", card.dataset.tunnelMode === mode);
+  });
+  const panel = document.getElementById("tsUrlPanel");
+  const label = document.getElementById("tsUrlLabel");
+  const input = document.getElementById("tsCustomUrlInput");
+  if (mode === "standalone") {
+    panel?.classList.add("hidden");
+  } else {
+    panel?.classList.remove("hidden");
+    if (label) {
+      label.textContent = mode === "cloudflare"
+        ? "Cloudflare / HTTPS Tunnel URL"
+        : "Custom Hub IP / LAN URL";
+    }
+    if (input) {
+      input.placeholder = mode === "cloudflare"
+        ? "https://your-tunnel.trycloudflare.com"
+        : "http://192.168.1.50:8080";
+    }
+  }
+}
+
+async function bootstrapAccountSession(ownerPasswordForHub = "") {
+  const session = getActiveAccountSession();
+  if (!session) {
+    showAccountGate("signin");
+    return;
+  }
+  activeAccountSession = session;
+  updateAuthUI(true, session.username);
+  updateAccountRouteBanner();
+
+  if (session.role === "owner") {
+    hideAccountGate();
+    hideTunnelSelector();
+    let discoveredPiTunnel = "";
+    if (IS_GITHUB_PAGES || window.location.protocol === "https:") {
+      discoveredPiTunnel = await fetchOwnerPiTunnelUrl();
+    }
+    const plan = resolveAccountTunnelPlan(session, {
+      pageProtocol: window.location.protocol,
+      isGithubPages: IS_GITHUB_PAGES,
+      piRelayUrl: OWNER_PI_RELAY_URL,
+      discoveredPiTunnel,
+      savedHub: getSavedHubUrl(),
+      localOrigin: isPageOnLocalOrigin()
+    });
+    if (plan.primaryUrl && plan.primaryUrl.startsWith("http")) {
+      localStorage.setItem("omnisight_hub_url", plan.primaryUrl);
+    }
+    await detectBackend(plan, ownerPasswordForHub);
+    updateAccountRouteBanner();
+    if (localApiAvailable) {
+      await fetchCloudRelayStatus();
+      if (cloudRelayPollIntervalId) clearInterval(cloudRelayPollIntervalId);
+      cloudRelayPollIntervalId = setInterval(fetchCloudRelayStatus, 15000);
+    }
+    return;
+  }
+
+  // Non-owner account: check their own saved tunnel config
+  const userCfg = getAccountTunnelConfig(session.username);
+  const plan = resolveAccountTunnelPlan(session, {
+    pageProtocol: window.location.protocol,
+    isGithubPages: IS_GITHUB_PAGES,
+    userTunnelMode: userCfg?.mode || "",
+    userSavedTunnel: userCfg?.url || ""
+  });
+
+  if (plan.requiresSelector) {
+    showTunnelSelector(false);
+    return;
+  }
+
+  hideAccountGate();
+  hideTunnelSelector();
+  if (plan.mode === "standalone") {
+    localStorage.removeItem("omnisight_hub_url");
+  } else if (plan.primaryUrl) {
+    localStorage.setItem("omnisight_hub_url", plan.primaryUrl);
+  }
+  await detectBackend(plan);
+  updateAccountRouteBanner();
   if (localApiAvailable) {
     await fetchCloudRelayStatus();
-    setInterval(fetchCloudRelayStatus, 15000);
+    if (cloudRelayPollIntervalId) clearInterval(cloudRelayPollIntervalId);
+    cloudRelayPollIntervalId = setInterval(fetchCloudRelayStatus, 15000);
   }
-});
+}
+
+function initAccountGateAndTunnelSelector() {
+  document.getElementById("tabGateSignIn")?.addEventListener("click", () => setAccountGateTab("signin"));
+  document.getElementById("tabGateSignUp")?.addEventListener("click", () => setAccountGateTab("signup"));
+
+  const signInForm = document.getElementById("accountSignInForm");
+  signInForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const alertEl = document.getElementById("accountGateAlert");
+    alertEl?.classList.add("hidden");
+    const usernameInput = (document.getElementById("gateUsername")?.value || "").trim();
+    const password = document.getElementById("gatePassword")?.value || "";
+    const remember = !!document.getElementById("gateRemember")?.checked;
+
+    if (!usernameInput || !password) {
+      if (alertEl) {
+        alertEl.textContent = "Please enter both your username and password.";
+        alertEl.classList.remove("hidden");
+      }
+      return;
+    }
+
+    const submitBtn = document.getElementById("btnGateSignIn");
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+      if (isOwnerIdentifier(usernameInput)) {
+        // Verify owner via salted PBKDF2-HMAC-SHA256 hash or live hub authentication
+        let ownerVerified = false;
+        const derived = await derivePbkdf2Hex(password, OWNER_PBKDF2_SALT_HEX);
+        if (derived && derived === OWNER_PBKDF2_HASH_HEX) {
+          ownerVerified = true;
+        }
+
+        let piTunnelUrl = "";
+        if (!ownerVerified || IS_GITHUB_PAGES || window.location.protocol === "https:") {
+          piTunnelUrl = await fetchOwnerPiTunnelUrl();
+        }
+
+        if (!ownerVerified) {
+          const liveCheck = await tryOwnerHubLogin(password, piTunnelUrl);
+          if (liveCheck.ok) {
+            ownerVerified = true;
+            authToken = liveCheck.token;
+            sessionStorage.setItem("omnisight_token", authToken);
+            if (remember) localStorage.setItem("omnisight_token", authToken);
+          }
+        }
+
+        if (!ownerVerified) {
+          if (alertEl) {
+            alertEl.textContent = "Invalid owner password. Access to the Pi tunnel was denied.";
+            alertEl.classList.remove("hidden");
+          }
+          return;
+        }
+
+        const displayName = usernameInput.includes("@") ? usernameInput.split("@")[0] : usernameInput;
+        setActiveAccountSession({
+          username: displayName,
+          identifier: usernameInput.toLowerCase(),
+          role: "owner",
+          signedInAt: Date.now()
+        }, remember);
+
+        showNotification(`Welcome back, ${displayName} — auto-routing to Pi Relay (${OWNER_PI_RELAY_IP})`, "success");
+        await bootstrapAccountSession(password);
+        return;
+      }
+
+      // Non-owner account lookup
+      const accounts = getRegisteredLocalAccounts();
+      const found = accounts.find((a) => a.username.toLowerCase() === usernameInput.toLowerCase());
+      if (!found) {
+        if (alertEl) {
+          alertEl.textContent = "Account not found. Switch to 'Create Account' to register your own workspace.";
+          alertEl.classList.remove("hidden");
+        }
+        return;
+      }
+      const computed = await hashLocalAccountPassword(password, found.saltHex);
+      if (computed !== found.hash) {
+        if (alertEl) {
+          alertEl.textContent = "Incorrect password for this account.";
+          alertEl.classList.remove("hidden");
+        }
+        return;
+      }
+
+      // Clear any previous owner session token before entering non-owner account
+      authToken = "";
+      sessionStorage.removeItem("omnisight_token");
+      localStorage.removeItem("omnisight_token");
+
+      setActiveAccountSession({
+        username: found.username,
+        identifier: found.username.toLowerCase(),
+        role: "user",
+        signedInAt: Date.now()
+      }, remember);
+
+      showNotification(`Signed in as ${found.username} — select your tunnel`, "info");
+      await bootstrapAccountSession();
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  });
+
+  const signUpForm = document.getElementById("accountSignUpForm");
+  signUpForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const alertEl = document.getElementById("accountGateAlert");
+    alertEl?.classList.add("hidden");
+
+    const username = (document.getElementById("gateNewUsername")?.value || "").trim();
+    const pw = document.getElementById("gateNewPassword")?.value || "";
+    const pw2 = document.getElementById("gateNewPasswordConfirm")?.value || "";
+
+    if (!username || username.length < 2) {
+      if (alertEl) {
+        alertEl.textContent = "Choose a username with at least 2 characters.";
+        alertEl.classList.remove("hidden");
+      }
+      return;
+    }
+    if (isOwnerIdentifier(username)) {
+      if (alertEl) {
+        alertEl.textContent = "That username is reserved for the system owner. Sign in on the Sign In tab or choose another name.";
+        alertEl.classList.remove("hidden");
+      }
+      return;
+    }
+    if (pw.length < 4 || pw !== pw2) {
+      if (alertEl) {
+        alertEl.textContent = pw !== pw2 ? "Passwords do not match." : "Password must be at least 4 characters.";
+        alertEl.classList.remove("hidden");
+      }
+      return;
+    }
+
+    const accounts = getRegisteredLocalAccounts();
+    if (accounts.some((a) => a.username.toLowerCase() === username.toLowerCase())) {
+      if (alertEl) {
+        alertEl.textContent = "An account with that username already exists. Sign in instead.";
+        alertEl.classList.remove("hidden");
+      }
+      return;
+    }
+
+    const saltHex = generateSaltHex();
+    const hash = await hashLocalAccountPassword(pw, saltHex);
+    accounts.push({ username, saltHex, hash, createdAt: Date.now() });
+    saveRegisteredLocalAccounts(accounts);
+
+    authToken = "";
+    sessionStorage.removeItem("omnisight_token");
+    localStorage.removeItem("omnisight_token");
+
+    setActiveAccountSession({
+      username,
+      identifier: username.toLowerCase(),
+      role: "user",
+      signedInAt: Date.now()
+    }, true);
+
+    showNotification(`Account "${username}" created! Now choose your tunnel.`, "success");
+    showTunnelSelector(false);
+  });
+
+  // Tunnel Selector card toggles & actions
+  document.querySelectorAll("#tunnelModeGrid .tunnel-mode-card").forEach((card) => {
+    card.addEventListener("click", () => selectTunnelModeCard(card.dataset.tunnelMode));
+  });
+
+  document.getElementById("btnTsTestConnection")?.addEventListener("click", async () => {
+    const raw = (document.getElementById("tsCustomUrlInput")?.value || "").trim().replace(/\/+$/, "");
+    const probeEl = document.getElementById("tsProbeResult");
+    if (!probeEl) return;
+    if (!raw || !/^https?:\/\//i.test(raw)) {
+      probeEl.textContent = "Enter a full URL starting with https:// or http://";
+      probeEl.className = "ts-probe-result err";
+      return;
+    }
+    probeEl.textContent = `Probing ${raw}/api/status ...`;
+    probeEl.className = "ts-probe-result";
+    const t0 = performance.now();
+    try {
+      const res = await fetch(`${raw}/api/status`, { cache: "no-cache", mode: "cors" });
+      const ms = Math.round(performance.now() - t0);
+      if (res.ok) {
+        const st = await res.json();
+        probeEl.textContent = `✓ Online (${ms}ms) · ${st.system || "OmniSight Hub"}`;
+        probeEl.className = "ts-probe-result ok";
+      } else {
+        probeEl.textContent = `✗ Hub responded with HTTP ${res.status}`;
+        probeEl.className = "ts-probe-result err";
+      }
+    } catch (err) {
+      probeEl.textContent = window.location.protocol === "https:" && raw.startsWith("http://")
+        ? "✗ Blocked by HTTPS mixed-content — use an https:// tunnel URL or open the http:// hub directly."
+        : "✗ Unreachable — check that the tunnel/hub is online.";
+      probeEl.className = "ts-probe-result err";
+    }
+  });
+
+  document.getElementById("btnTsConnect")?.addEventListener("click", async () => {
+    const tsAlert = document.getElementById("tsAlert");
+    tsAlert?.classList.add("hidden");
+    if (!activeAccountSession) {
+      showAccountGate("signin");
+      return;
+    }
+
+    if (selectedTunnelMode === "standalone") {
+      saveAccountTunnelConfig(activeAccountSession.username, { mode: "standalone", url: "" });
+      localStorage.removeItem("omnisight_hub_url");
+      hideTunnelSelector();
+      await bootstrapAccountSession();
+      showNotification("Switched to Standalone Browser Mode", "info");
+      return;
+    }
+
+    const rawUrl = (document.getElementById("tsCustomUrlInput")?.value || "").trim().replace(/\/+$/, "");
+    if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) {
+      if (tsAlert) {
+        tsAlert.textContent = "Enter a valid tunnel or hub URL starting with https:// or http://";
+        tsAlert.classList.remove("hidden");
+      }
+      return;
+    }
+
+    saveAccountTunnelConfig(activeAccountSession.username, { mode: selectedTunnelMode, url: rawUrl });
+    localStorage.setItem("omnisight_hub_url", rawUrl);
+    hideTunnelSelector();
+    await bootstrapAccountSession();
+    showNotification(`Connected tunnel: ${rawUrl}`, "success");
+  });
+
+  document.getElementById("btnTsClose")?.addEventListener("click", () => hideTunnelSelector());
+  document.getElementById("btnTsSwitchAccount")?.addEventListener("click", () => {
+    clearActiveAccountSession();
+    showAccountGate("signin");
+  });
+  document.getElementById("btnSwitchTunnelNav")?.addEventListener("click", () => {
+    showTunnelSelector(true);
+  });
+  document.getElementById("activeTunnelRoutePill")?.addEventListener("click", () => {
+    if (isActiveAccountOwner()) {
+      document.getElementById("btnCloudRelay")?.click();
+    } else {
+      showTunnelSelector(true);
+    }
+  });
+}
 
 function initClock() {
   function update() {
@@ -1793,14 +2550,14 @@ async function fetchCloudRelayStatus() {
       cloudRelayUrlInput.value = data.cloud_url;
     }
     if (cloudLanIp) {
-      cloudLanIp.textContent = data.local_url || "127.0.0.1:8080";
+      cloudLanIp.textContent = data.local_url || "http://192.168.1.7:8080";
     }
     if (cloudTailscaleIp) {
-      cloudTailscaleIp.textContent = data.tailscale_url || (data.tailscale_dns ? `http://${data.tailscale_dns}:8080` : "http://hp250.tailccebcc.ts.net:8080");
+      cloudTailscaleIp.textContent = data.tailscale_url || data.local_url || "http://192.168.1.7:8080";
     }
     const tsDomainLink = document.getElementById("cloudTailscaleDomainLink");
-    if (tsDomainLink && (data.tailscale_url || data.tailscale_dns)) {
-      const tsHref = data.tailscale_url || `http://${data.tailscale_dns}:8080`;
+    if (tsDomainLink && (data.tailscale_url || data.local_url)) {
+      const tsHref = data.tailscale_url || data.local_url;
       tsDomainLink.href = tsHref;
       tsDomainLink.textContent = tsHref;
     }
@@ -2043,48 +2800,32 @@ function buildStartupHubCandidates(opts) {
 
 // Detect the same-origin service or restore a configured/local Hub without
 // firing unsolicited cross-origin local-network requests that glitch browser prompts.
-async function detectBackend() {
+async function detectBackend(accountPlan = null, ownerPasswordForHub = "") {
   const permission = await queryBrowserLocalNetworkPermission();
-  const candidates = buildStartupHubCandidates({
-    isGithubPages: IS_GITHUB_PAGES,
-    savedHub: getSavedHubUrl(),
-    permissionState: permission?.state || null,
-    localOrigin: isPageOnLocalOrigin(),
-    pageProtocol: window.location.protocol
-  });
+  let candidates = [];
 
-  // On GitHub Pages, auto-discover active Cloudflare tunnel from repository metadata
-  if (IS_GITHUB_PAGES) {
-    try {
-      const endpoints = [
-        { url: "https://api.github.com/repos/MikoYae-AI/OmniSight-NVR/contents/data/active_tunnel.json", headers: { "Accept": "application/vnd.github.v3.raw" } },
-        { url: "https://raw.githubusercontent.com/MikoYae-AI/OmniSight-NVR/main/data/active_tunnel.json", headers: {} },
-        { url: "data/active_tunnel.json", headers: {} }
-      ];
-      const discovered = [];
-      for (const ep of endpoints) {
-        try {
-          const sep = ep.url.includes("?") ? "&" : "?";
-          const tRes = await fetch(`${ep.url}${sep}_t=${Date.now()}`, { cache: "no-cache", headers: ep.headers });
-          if (tRes.ok) {
-            const tData = await tRes.json();
-            if (tData && tData.cloud_url && tData.cloud_url.startsWith("https://")) {
-              discovered.push({ url: tData.cloud_url, ts: Number(tData.updated_at || 0), tailscale: tData.tailscale_https_url });
-            }
-          }
-        } catch (e) {}
-      }
-      discovered.sort((a, b) => b.ts - a.ts);
-      for (let i = discovered.length - 1; i >= 0; i--) {
-        const item = discovered[i];
-        const existingIdx = candidates.indexOf(item.url);
-        if (existingIdx !== -1) candidates.splice(existingIdx, 1);
-        candidates.unshift(item.url);
-        if (item.tailscale && !candidates.includes(item.tailscale)) {
-          candidates.push(item.tailscale);
+  if (accountPlan && Array.isArray(accountPlan.candidates)) {
+    candidates = [...accountPlan.candidates];
+  } else {
+    candidates = buildStartupHubCandidates({
+      isGithubPages: IS_GITHUB_PAGES,
+      savedHub: getSavedHubUrl(),
+      permissionState: permission?.state || null,
+      localOrigin: isPageOnLocalOrigin(),
+      pageProtocol: window.location.protocol
+    });
+
+    // Only auto-discover the owner's Raspberry Pi Cloudflare tunnel when signed in as Owner!
+    if (IS_GITHUB_PAGES && isActiveAccountOwner()) {
+      try {
+        const piTunnel = await fetchOwnerPiTunnelUrl();
+        if (piTunnel) {
+          const existingIdx = candidates.indexOf(piTunnel);
+          if (existingIdx !== -1) candidates.splice(existingIdx, 1);
+          candidates.unshift(piTunnel);
         }
-      }
-    } catch (err) {}
+      } catch (err) {}
+    }
   }
 
   for (const candidate of candidates) {
@@ -2100,18 +2841,25 @@ async function detectBackend() {
         }
         const isTunnel = candidate.includes("trycloudflare.com");
         const isTailscale = candidate.includes(".ts.net") || window.location.hostname.endsWith(".ts.net");
+        const ownerMode = isActiveAccountOwner();
         const heroConnectionLabel = document.getElementById("heroConnectionLabel");
-        if (heroConnectionLabel) heroConnectionLabel.textContent = isTailscale ? "TAILSCALE HUB" : (isTunnel ? "SECURE TUNNEL" : "LOCAL HUB");
-        appModeBadge.textContent = isTailscale ? "TAILSCALE ONLINE" : (isTunnel ? "SECURE TUNNEL ONLINE" : "LOCAL HUB ONLINE");
+        if (heroConnectionLabel) {
+          heroConnectionLabel.textContent = ownerMode
+            ? (isTunnel ? "PI TUNNEL · 192.168.1.7" : "PI RELAY · 192.168.1.7")
+            : (isTailscale ? "TAILSCALE HUB" : (isTunnel ? "CUSTOM TUNNEL" : "CUSTOM HUB"));
+        }
+        appModeBadge.textContent = ownerMode
+          ? "PI TUNNEL ONLINE"
+          : (isTailscale ? "TAILSCALE ONLINE" : (isTunnel ? "TUNNEL ONLINE" : "HUB ONLINE"));
         appModeBadge.style.background = "rgba(179, 217, 118, 0.12)";
         appModeBadge.style.borderColor = "rgba(179, 217, 118, 0.30)";
         appModeBadge.style.color = "var(--accent-green)";
-        hubModeText.textContent = isTailscale
-          ? "Connected via Tailscale (hp250.tailccebcc.ts.net)"
-          : (isTunnel ? "Connected via Cloudflare Secure Tunnel" : "Connected to Python NVR Hub (:8080)");
-        backendBridgeStatus.textContent = isTailscale
-          ? `Tailscale MagicDNS Active (${window.location.hostname.endsWith(".ts.net") ? window.location.host : candidate})`
-          : (isTunnel ? `Cloudflare Tunnel Active (${candidate})` : "Local Server Mode: Full Hardware Multiplexing Active");
+        hubModeText.textContent = ownerMode
+          ? `Owner Pi Relay (${OWNER_PI_RELAY_IP})${isTunnel ? " via Cloudflare" : ""}`
+          : (isTunnel ? "Connected via User Selected Tunnel" : `Connected to ${candidate || window.location.host}`);
+        backendBridgeStatus.textContent = ownerMode
+          ? `Owner Pi Relay (${OWNER_PI_RELAY_IP}) Active${candidate ? ` (${candidate})` : ""}`
+          : `Custom Hub Active (${candidate || window.location.host})`;
 
         if (status.ffmpeg_available) {
           ffmpegStatus.textContent = "RTSP Transcoder: FFmpeg Hardware Active";
@@ -2120,7 +2868,7 @@ async function detectBackend() {
           ffmpegStatus.textContent = "RTSP Engine: Standalone Engine Active";
         }
 
-        // Check current session (with seamless background auto-auth for default hub credentials)
+        // Verify current hub session token; if owner just typed their password on the Account Gate, authenticate seamlessly.
         let sessionValid = false;
         if (authToken) {
           try {
@@ -2131,26 +2879,26 @@ async function detectBackend() {
               const me = await meRes.json();
               if (me.authenticated) {
                 sessionValid = true;
-                updateAuthUI(true, me.username);
+                updateAuthUI(true, activeAccountSession?.username || me.username);
               }
             }
           } catch (e) {}
         }
-        if (!sessionValid) {
+        if (!sessionValid && ownerMode && ownerPasswordForHub) {
           try {
-            const autoRes = await fetch(apiUrl("/api/auth/login"), {
+            const loginRes = await fetch(apiUrl("/api/auth/login"), {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ username: "admin", password: "admin123" })
+              body: JSON.stringify({ username: "admin", password: ownerPasswordForHub })
             });
-            if (autoRes.ok) {
-              const autoData = await autoRes.json();
-              if (autoData && autoData.token) {
-                authToken = autoData.token;
+            if (loginRes.ok) {
+              const loginData = await loginRes.json();
+              if (loginData && loginData.token) {
+                authToken = loginData.token;
                 sessionStorage.setItem("omnisight_token", authToken);
                 localStorage.setItem("omnisight_token", authToken);
                 sessionValid = true;
-                updateAuthUI(true, autoData.username || "admin");
+                updateAuthUI(true, activeAccountSession?.username || loginData.username);
               }
             }
           } catch (e) {}
@@ -2159,7 +2907,11 @@ async function detectBackend() {
           authToken = "";
           sessionStorage.removeItem("omnisight_token");
           localStorage.removeItem("omnisight_token");
-          updateAuthUI(false);
+          if (activeAccountSession) {
+            updateAuthUI(true, activeAccountSession.username);
+          } else {
+            updateAuthUI(false);
+          }
           loginModal.classList.remove("hidden");
         }
 
@@ -2178,29 +2930,21 @@ async function detectBackend() {
 
   // Fallback to standalone browser mode when no hub is reachable.
   localApiAvailable = false;
-  const savedHub = getSavedHubUrl();
+  const savedHub = accountPlan ? accountPlan.primaryUrl : getSavedHubUrl();
   const heroConnectionLabel = document.getElementById("heroConnectionLabel");
   if (heroConnectionLabel) heroConnectionLabel.textContent = savedHub ? "HUB OFFLINE" : "BROWSER MODE";
   appModeBadge.textContent = savedHub ? "HUB UNREACHABLE" : "BROWSER MODE";
-  hubModeText.textContent = savedHub ? "Saved hub unavailable" : "Browser-only · Local storage";
-  backendBridgeStatus.textContent = "Standalone browser mode · connect a hub for server-side ingest";
+  hubModeText.textContent = savedHub ? "Selected tunnel unavailable" : "Browser-only · Local storage";
+  backendBridgeStatus.textContent = "Standalone browser mode · click Switch Tunnel to connect a hub";
   if (savedHub) {
-    backendBridgeStatus.textContent = `Hub Connector: ${savedHub} configured but unreachable — check the hub / tunnel is running`;
+    backendBridgeStatus.textContent = `Tunnel ${savedHub} unreachable — check that the relay is running or switch tunnel`;
     backendBridgeStatus.style.color = "#e2a965";
   }
   refreshHubConnectorUI();
   ffmpegStatus.textContent = "Browser mode: direct snapshot feeds available";
-  
-  // In Cloud mode, check passcode lock if configured
-  const savedPasscode = localStorage.getItem("omnisight_passcode");
-  if (savedPasscode) {
-    const sessionUnlocked = sessionStorage.getItem("omnisight_unlocked");
-    if (sessionUnlocked) {
-      updateAuthUI(true, "Cloud User");
-    } else {
-      updateAuthUI(false);
-      loginModal.classList.remove("hidden");
-    }
+
+  if (activeAccountSession) {
+    updateAuthUI(true, activeAccountSession.username);
   } else {
     updateAuthUI(true, "Guest");
   }
@@ -2688,47 +3432,183 @@ function setupCameraPlayer(cam) {
     img.alt = cam.name;
     container.insertBefore(img, container.firstChild);
 
-    // Cloudflare tunnels and cross-origin HTTP/2 proxies often buffer multipart/x-mixed-replace
-    // after the first JPEG frame. When connected via tunnel or cross-origin hub, use
-    // non-overlapping high-speed snapshot streaming so frames always animate smoothly!
-    const isTunnelOrCrossOrigin = Boolean(hubBaseUrl && (hubBaseUrl.includes("trycloudflare.com") || IS_GITHUB_PAGES));
-    if (isTunnelOrCrossOrigin) {
-      let frameInFlight = false;
-      const pullNextFrame = () => {
-        if (!img.isConnected || frameInFlight) return;
-        frameInFlight = true;
-        const nextUrl = apiUrl(`/api/cameras/${cam.id}/snapshot?token=${encodeURIComponent(authToken)}&_t=${Date.now()}`);
-        const preload = new Image();
-        preload.onload = () => {
-          frameInFlight = false;
-          if (!img.isConnected) return;
-          img.src = preload.src;
-          if (preload.naturalWidth && preload.naturalHeight) {
-            const hudEl = container.querySelector(".video-overlay-hud");
-            if (hudEl) hudEl.textContent = `${preload.naturalWidth}×${preload.naturalHeight} HD • ${cam.fps || 25} FPS`;
-          }
-          pollingIntervals[cam.id] = setTimeout(pullNextFrame, 60);
-        };
-        preload.onerror = () => {
-          frameInFlight = false;
-          if (!img.isConnected) return;
-          pollingIntervals[cam.id] = setTimeout(pullNextFrame, 1000);
-        };
-        preload.src = nextUrl;
-      };
-      pullNextFrame();
-      return;
+    // Abort any previous stream reader attached to this camera slot
+    if (!window._omniStreamControllers) window._omniStreamControllers = {};
+    if (window._omniStreamControllers[cam.id]) {
+      try { window._omniStreamControllers[cam.id].abort(); } catch (e) {}
     }
 
-    // Same-origin local hub: use native multipart MJPEG with auto-recovery
-    img.src = apiUrl(`/api/cameras/${cam.id}/stream?token=${encodeURIComponent(authToken)}`);
-    img.onerror = () => {
-      setTimeout(() => {
-        if (img && img.parentElement) {
-          img.src = apiUrl(`/api/cameras/${cam.id}/stream?token=${encodeURIComponent(authToken)}&_r=${Date.now()}`);
+    let currentBlobUrl = null;
+    const setFrameBlob = (blob, liveFps) => {
+      if (!img.isConnected) return;
+      const nextBlobUrl = URL.createObjectURL(blob);
+      img.onload = () => {
+        if (currentBlobUrl && currentBlobUrl !== nextBlobUrl) {
+          URL.revokeObjectURL(currentBlobUrl);
         }
-      }, 1500);
+        currentBlobUrl = nextBlobUrl;
+        if (img.naturalWidth && img.naturalHeight) {
+          const hudEl = container.querySelector(".video-overlay-hud");
+          if (hudEl) {
+            const fpsLabel = liveFps ? `${liveFps} FPS LIVE` : `${cam.fps || 25} FPS LIVE`;
+            hudEl.textContent = `${img.naturalWidth}×${img.naturalHeight} HD • ${fpsLabel}`;
+          }
+        }
+      };
+      img.src = nextBlobUrl;
     };
+
+    // Watchdog-protected snapshot loop fallback (never freezes static if a single frame stalls!)
+    const startWatchdogSnapshotPump = () => {
+      let stopped = false;
+      let frameCount = 0;
+      let fpsWindowStart = performance.now();
+      let measuredFps = 0;
+
+      const pumpOnce = async () => {
+        if (stopped || !img.isConnected) return;
+        const ctrl = new AbortController();
+        window._omniStreamControllers[cam.id] = ctrl;
+        const timer = setTimeout(() => ctrl.abort(), 4500);
+        try {
+          const snapUrl = apiUrl(`/api/cameras/${cam.id}/snapshot?token=${encodeURIComponent(authToken)}&_t=${Date.now()}`);
+          const res = await fetch(snapUrl, { cache: "no-store", mode: "cors", signal: ctrl.signal });
+          clearTimeout(timer);
+          if (res.ok) {
+            const blob = await res.blob();
+            if (blob && blob.size > 100 && img.isConnected) {
+              frameCount++;
+              const elapsed = (performance.now() - fpsWindowStart) / 1000;
+              if (elapsed >= 2.0) {
+                measuredFps = Math.max(1, Math.round(frameCount / elapsed));
+                frameCount = 0;
+                fpsWindowStart = performance.now();
+              }
+              setFrameBlob(blob, measuredFps || null);
+            }
+          }
+          if (!stopped && img.isConnected) {
+            pollingIntervals[cam.id] = setTimeout(pumpOnce, 50);
+          }
+        } catch (err) {
+          clearTimeout(timer);
+          if (!stopped && img.isConnected) {
+            pollingIntervals[cam.id] = setTimeout(pumpOnce, 800);
+          }
+        }
+      };
+      pumpOnce();
+      return () => { stopped = true; };
+    };
+
+    // True real-time ReadableStream multipart MJPEG player (works over Cloudflare Tunnel AND LAN!)
+    const startLiveMjpegStream = async (attempt = 0) => {
+      if (!img.isConnected) return;
+      if (typeof ReadableStream === "undefined" || !window.fetch) {
+        startWatchdogSnapshotPump();
+        return;
+      }
+
+      const ctrl = new AbortController();
+      window._omniStreamControllers[cam.id] = ctrl;
+      let stallTimer = setTimeout(() => ctrl.abort(), 5000);
+      let framesReceived = 0;
+      let fpsWindowStart = performance.now();
+      let fpsCount = 0;
+      let measuredFps = 0;
+
+      try {
+        const streamUrl = apiUrl(`/api/cameras/${cam.id}/stream?token=${encodeURIComponent(authToken)}&_s=${Date.now()}`);
+        const res = await fetch(streamUrl, { cache: "no-store", mode: "cors", signal: ctrl.signal });
+        if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+
+        const reader = res.body.getReader();
+        let buffer = new Uint8Array(0);
+
+        const appendBytes = (a, b) => {
+          const out = new Uint8Array(a.length + b.length);
+          out.set(a, 0);
+          out.set(b, a.length);
+          return out;
+        };
+
+        while (img.isConnected) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (!value || !value.length) continue;
+
+          buffer = appendBytes(buffer, value);
+          // Prevent unbounded growth if stream is malformed
+          if (buffer.length > 4 * 1024 * 1024) {
+            buffer = buffer.slice(-512 * 1024);
+          }
+
+          // Extract every complete JPEG (SOI 0xFF 0xD8 ... EOI 0xFF 0xD9), keeping only freshest frame
+          let latestJpeg = null;
+          let searchOffset = 0;
+          while (searchOffset < buffer.length - 1) {
+            let soi = -1;
+            for (let i = searchOffset; i < buffer.length - 1; i++) {
+              if (buffer[i] === 0xff && buffer[i + 1] === 0xd8) {
+                soi = i;
+                break;
+              }
+            }
+            if (soi === -1) {
+              buffer = buffer.slice(Math.max(0, buffer.length - 2));
+              break;
+            }
+            let eoi = -1;
+            for (let i = soi + 2; i < buffer.length - 1; i++) {
+              if (buffer[i] === 0xff && buffer[i + 1] === 0xd9) {
+                eoi = i + 2;
+                break;
+              }
+            }
+            if (eoi === -1) {
+              if (soi > 0) buffer = buffer.slice(soi);
+              break;
+            }
+            latestJpeg = buffer.slice(soi, eoi);
+            searchOffset = eoi;
+            if (searchOffset >= buffer.length - 1) {
+              buffer = new Uint8Array(0);
+              break;
+            }
+          }
+          if (searchOffset > 0 && buffer.length > searchOffset) {
+            buffer = buffer.slice(searchOffset);
+          }
+
+          if (latestJpeg && latestJpeg.length > 100) {
+            clearTimeout(stallTimer);
+            stallTimer = setTimeout(() => ctrl.abort(), 4500);
+            framesReceived++;
+            fpsCount++;
+            const elapsed = (performance.now() - fpsWindowStart) / 1000;
+            if (elapsed >= 1.5) {
+              measuredFps = Math.max(1, Math.round(fpsCount / elapsed));
+              fpsCount = 0;
+              fpsWindowStart = performance.now();
+            }
+            setFrameBlob(new Blob([latestJpeg], { type: "image/jpeg" }), measuredFps || null);
+          }
+        }
+        clearTimeout(stallTimer);
+      } catch (err) {
+        clearTimeout(stallTimer);
+      }
+
+      if (!img.isConnected) return;
+      // If streaming produced <2 frames (e.g. a proxy buffered the stream), switch to fast watchdog snapshot pump
+      if (framesReceived < 2 && attempt >= 1) {
+        startWatchdogSnapshotPump();
+      } else {
+        pollingIntervals[cam.id] = setTimeout(() => startLiveMjpegStream(attempt + 1), framesReceived > 0 ? 500 : 1000);
+      }
+    };
+
+    startLiveMjpegStream(0);
     return;
   }
 
@@ -4627,9 +5507,7 @@ function attachEventListeners() {
 
   // Authentication & Session Handlers
   btnLoginNav.onclick = () => {
-    loginAlert.classList.add("hidden");
-    loginModal.classList.remove("hidden");
-    initGoogleAuth(googleClientId);
+    showAccountGate("signin");
   };
 
   document.getElementById("btnCloseLoginModal").onclick = () => loginModal.classList.add("hidden");
@@ -4898,14 +5776,8 @@ function attachEventListeners() {
       if (e.key === "Enter") connectToHub();
     });
   }
-  document.getElementById("btnPresetTailscaleHttp")?.addEventListener("click", () => {
-    if (hubConnectorUrlInput) hubConnectorUrlInput.value = "http://hp250.tailccebcc.ts.net:8080";
-  });
-  document.getElementById("btnPresetTailscaleHttps")?.addEventListener("click", () => {
-    if (hubConnectorUrlInput) hubConnectorUrlInput.value = "https://hp250.tailccebcc.ts.net";
-  });
   document.getElementById("btnPresetLanHub")?.addEventListener("click", () => {
-    if (hubConnectorUrlInput) hubConnectorUrlInput.value = "http://192.168.1.63:8080";
+    if (hubConnectorUrlInput) hubConnectorUrlInput.value = "http://192.168.1.7:8080";
   });
 
   btnLogoutNav.onclick = async () => {
@@ -4914,12 +5786,21 @@ function attachEventListeners() {
         await authFetch("/api/auth/logout", { method: "POST" });
       } catch (e) {}
     }
+    if (cloudRelayPollIntervalId) {
+      clearInterval(cloudRelayPollIntervalId);
+      cloudRelayPollIntervalId = null;
+    }
     authToken = "";
+    hubBaseUrl = "";
+    localApiAvailable = false;
     sessionStorage.removeItem("omnisight_token");
     localStorage.removeItem("omnisight_token");
     sessionStorage.removeItem("omnisight_unlocked");
+    localStorage.removeItem("omnisight_hub_url");
+    clearActiveAccountSession();
     updateAuthUI(false);
-    loginModal.classList.remove("hidden");
+    updateAccountRouteBanner();
+    showAccountGate("signin");
   };
 
   btnChangePassNav.onclick = () => {

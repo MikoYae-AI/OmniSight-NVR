@@ -36,7 +36,7 @@ class CloudRelayManager:
         self.status: str = "idle"  # idle, connecting, connected, error, stopped
         self.error_msg: Optional[str] = None
         self.qr_data_url: Optional[str] = None
-        self.local_ip: str = self._detect_local_ip()
+        self.local_ip: str = os.environ.get("OMNISIGHT_RELAY_IP", "").strip() or self._detect_local_ip()
         self.tailscale_ip: Optional[str] = self._detect_tailscale_ip()
         self.tailscale_dns: Optional[str] = self._detect_tailscale_dns()
         self._thread: Optional[threading.Thread] = None
@@ -81,27 +81,8 @@ class CloudRelayManager:
         return None
 
     def _detect_tailscale_dns(self) -> Optional[str]:
-        """Detects the Tailscale MagicDNS hostname (e.g. hp250.tailccebcc.ts.net)."""
-        try:
-            res = subprocess.run(
-                ["tailscale", "status", "--json"],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                timeout=2
-            )
-            if res.returncode == 0 and res.stdout.strip():
-                data = json.loads(res.stdout)
-                dns_name = (data.get("Self") or {}).get("DNSName", "").strip().rstrip(".")
-                if dns_name and ".ts.net" in dns_name:
-                    return dns_name
-                suffix = (data.get("MagicDNSSuffix") or "").strip().rstrip(".")
-                host = ((data.get("Self") or {}).get("HostName") or "").strip().lower()
-                if host and suffix and ".ts.net" in suffix:
-                    return f"{host}.{suffix}"
-        except Exception:
-            pass
-        return "hp250.tailccebcc.ts.net" if self.tailscale_ip else None
+        """Detects the Tailscale IPv4 address (IP-only mode — avoids hardcoded hostnames)."""
+        return self.tailscale_ip
 
     def _generate_qr(self, url: str):
         if not QR_SUPPORT:
@@ -148,20 +129,22 @@ class CloudRelayManager:
         print("═" * 68 + "\n")
 
     def _sync_active_tunnel_meta(self, url: str):
-        """Persists the active Cloudflare Quick Tunnel URL for seamless auto-discovery."""
+        """Persists the active Cloudflare Quick Tunnel URL and relay IP for seamless auto-discovery."""
         try:
             repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
             tunnel_json_path = os.path.join(repo_root, "data", "active_tunnel.json")
             os.makedirs(os.path.dirname(tunnel_json_path), exist_ok=True)
-            ts_dns = self.tailscale_dns or "hp250.tailccebcc.ts.net"
+            relay_ip = os.environ.get("OMNISIGHT_RELAY_IP", "").strip() or self.local_ip or "192.168.1.7"
             meta = {
                 "cloud_url": url,
-                "tailscale_dns": ts_dns,
-                "tailscale_url": f"http://{ts_dns}:{self.port}",
-                "directory_url": f"http://{ts_dns}:{self.port}/OmniSight-NVR/",
-                "tailscale_https_url": f"https://{ts_dns}",
+                "relay_ip": relay_ip,
+                "local_url": f"http://{relay_ip}:{self.port}",
+                "directory_url": f"http://{relay_ip}:{self.port}/OmniSight-NVR/",
                 "updated_at": int(time.time()),
             }
+            if self.tailscale_ip:
+                meta["tailscale_ip"] = self.tailscale_ip
+                meta["tailscale_url"] = f"http://{self.tailscale_ip}:{self.port}"
             with open(tunnel_json_path, "w", encoding="utf-8") as f:
                 json.dump(meta, f, indent=2)
 
@@ -290,22 +273,21 @@ class CloudRelayManager:
 
     def get_status(self) -> Dict[str, Any]:
         hosted_url = f"https://mikoyae-ai.github.io/OmniSight-NVR/?hub={self.cloud_url}" if self.cloud_url else None
-        ts_dns = self.tailscale_dns or ("hp250.tailccebcc.ts.net" if self.tailscale_ip else None)
-        ts_url = f"http://{ts_dns}:{self.port}" if ts_dns else (f"http://{self.tailscale_ip}:{self.port}" if self.tailscale_ip else None)
-        dir_url = f"http://{ts_dns}:{self.port}/OmniSight-NVR/" if ts_dns else f"http://{self.local_ip}:{self.port}/OmniSight-NVR/"
-        ts_https_url = f"https://{ts_dns}" if ts_dns else None
+        relay_ip = os.environ.get("OMNISIGHT_RELAY_IP", "").strip() or self.local_ip or "192.168.1.7"
+        ts_url = f"http://{self.tailscale_ip}:{self.port}" if self.tailscale_ip else None
+        dir_url = f"http://{relay_ip}:{self.port}/OmniSight-NVR/"
         return {
             "enabled": self.status in ("connecting", "connected"),
             "status": self.status,
             "cloud_url": self.cloud_url,
             "hosted_url": hosted_url,
-            "local_ip": self.local_ip,
-            "local_url": f"http://{self.local_ip}:{self.port}",
+            "local_ip": relay_ip,
+            "local_url": f"http://{relay_ip}:{self.port}",
             "directory_url": dir_url,
             "tailscale_ip": self.tailscale_ip,
-            "tailscale_dns": ts_dns,
+            "tailscale_dns": self.tailscale_ip,
             "tailscale_url": ts_url,
-            "tailscale_https_url": ts_https_url,
+            "tailscale_https_url": None,
             "qr_image": self.qr_data_url,
             "error": self.error_msg,
         }

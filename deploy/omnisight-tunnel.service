@@ -1,0 +1,28 @@
+# OmniSight-NVR Lightweight Raspberry Pi Tunnel-Only Relay
+# Zero FFmpeg, zero transcoding — forwards LAN :8080 + Cloudflare Edge tunnel
+# directly to your upstream OmniSight-NVR hub while keeping Pi wattage minimal.
+#
+# Install on Raspberry Pi:
+#   sudo cp deploy/omnisight-tunnel.service /etc/systemd/system/omnisight-tunnel.service
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now omnisight-tunnel
+
+[Unit]
+Description=OmniSight-NVR Lightweight Cloudflare Tunnel Relay (Pi Tunnel-Only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/OmniSight-NVR
+Environment=OMNISIGHT_RELAY_IP=192.168.1.7
+Environment=OMNISIGHT_RELAY_PORT=8080
+Environment=OMNISIGHT_TARGET_HOST=192.168.1.63
+Environment=OMNISIGHT_TARGET_PORT=8080
+ExecStart=/home/pi/OmniSight-NVR/scripts/tunnel_only.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

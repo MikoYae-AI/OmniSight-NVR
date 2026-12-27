@@ -1089,7 +1089,11 @@ class OmniSightHandler(BaseHTTPRequestHandler):
             self.send_error(500, f"Error reading file: {e}")
 
     def serve_mjpeg_stream(self, session):
-        """Streams continuous multipart/x-mixed-replace JPEG frames to client with zero-delay socket tuning."""
+        """Streams continuous HTTP/1.1 chunked multipart/x-mixed-replace JPEG frames with zero-delay flush.
+
+        Using HTTP/1.1 Transfer-Encoding: chunked prevents Cloudflare Edge / HTTP/2 reverse proxies
+        from buffering the stream until EOF (which causes HTTP/1.0 MJPEG streams to freeze static).
+        """
         try:
             import socket
             self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
@@ -1098,15 +1102,33 @@ class OmniSightHandler(BaseHTTPRequestHandler):
         except Exception:
             pass
 
-        self.send_response(200)
-        self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
-        self.send_header("Cache-Control", "no-cache, no-store, must-revalidate, no-transform")
-        self.send_header("Pragma", "no-cache")
-        self.send_header("Expires", "0")
-        self.send_header("X-Accel-Buffering", "no")
-        self.send_header("Connection", "close")
-        self.send_cors_headers()
-        self.end_headers()
+        origin = self.headers.get("Origin") or "*"
+        header_lines = [
+            "HTTP/1.1 200 OK",
+            "Content-Type: multipart/x-mixed-replace; boundary=frame",
+            "Transfer-Encoding: chunked",
+            "Cache-Control: no-cache, no-store, must-revalidate, no-transform",
+            "Pragma: no-cache",
+            "Expires: 0",
+            "X-Accel-Buffering: no",
+            f"Access-Control-Allow-Origin: {origin}",
+            "Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS",
+            "Access-Control-Allow-Headers: Content-Type, Authorization",
+            "Access-Control-Allow-Private-Network: true",
+            "Connection: close",
+            "",
+            "",
+        ]
+        self.wfile.write("\r\n".join(header_lines).encode("ascii"))
+        self.wfile.flush()
+
+        def write_chunk(payload: bytes):
+            if not payload:
+                return
+            self.wfile.write(f"{len(payload):x}\r\n".encode("ascii"))
+            self.wfile.write(payload)
+            self.wfile.write(b"\r\n")
+            self.wfile.flush()
 
         cam_fps = int(session.camera_info.get("fps", 20) or 20)
         target_fps = min(30, max(5, cam_fps))
@@ -1121,15 +1143,13 @@ class OmniSightHandler(BaseHTTPRequestHandler):
                 frame = session.get_latest_frame()
 
                 if frame is not last_frame_bytes:
-                    header = (
+                    part = (
                         b"--frame\r\n"
                         b"Content-Type: image/jpeg\r\n"
                         b"Content-Length: " + str(len(frame)).encode("ascii") + b"\r\n\r\n"
+                        + frame + b"\r\n"
                     )
-                    self.wfile.write(header)
-                    self.wfile.write(frame)
-                    self.wfile.write(b"\r\n")
-                    self.wfile.flush()
+                    write_chunk(part)
                     last_frame_bytes = frame
 
                 elapsed = time.time() - t0
@@ -1142,6 +1162,11 @@ class OmniSightHandler(BaseHTTPRequestHandler):
             # Handle client close
             pass
         finally:
+            try:
+                self.wfile.write(b"0\r\n\r\n")
+                self.wfile.flush()
+            except Exception:
+                pass
             with session._lock:
                 session.active_subscribers = max(0, session.active_subscribers - 1)
 
