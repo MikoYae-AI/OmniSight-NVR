@@ -483,13 +483,16 @@ class OmniSightStreamingDelegate {
       const vPt = request.video.pt || 99;
       const aPt = request.audio.pt || 110;
       const aSr = (request.audio.sample_rate || 16) * 1000;
-      const aBr = request.audio.max_bit_rate || 24;
+      const aBr = Math.max(24, request.audio.max_bit_rate || 24);
+      const aPktTime = request.audio.packet_time || 20;
+      const frameSamples = Math.max(160, Math.round((aSr * aPktTime) / 1000));
 
-      // Pure -vcodec copy from Pi 3 zero-latency Baseline H.264 stream + low-delay Opus audio!
+      // Pure -vcodec copy from Pi 3 zero-latency Baseline H.264 stream +
+      // jitter-free fixed-frame Opus audio (smooths Hikvision RTSP PCMU bursts!).
       // Note: Do NOT bind audioReturnPort on outgoing srtp:// because talkbackProc owns it for return audio.
       const args = [
         "-hide_banner", "-loglevel", "warning",
-        "-fflags", "nobuffer", "-flags", "low_delay",
+        "-fflags", "+genpts+nobuffer", "-flags", "low_delay",
         "-probesize", "256k", "-analyzeduration", "250000",
         "-rtsp_transport", "tcp",
         "-i", CAM.rtspUrl,
@@ -502,17 +505,22 @@ class OmniSightStreamingDelegate {
         "-srtp_out_params", videoKey,
         `srtp://${info.address}:${info.videoPort}?rtcpport=${info.videoPort}&pkt_size=1316`,
         "-map", "0:a:0?",
+        "-af", `aresample=${aSr}:async=1:min_hard_comp=0.100000:first_pts=0,asetnsamples=n=${frameSamples}:p=0`,
         "-acodec", "libopus",
-        "-application", "lowdelay",
+        "-application", "voip",
+        "-vbr", "on",
+        "-compression_level", "0",
+        "-frame_duration", String(aPktTime),
         "-ac", "1",
         "-ar", String(aSr),
         "-b:a", `${aBr}k`,
+        "-flush_packets", "1",
         "-payload_type", String(aPt),
         "-ssrc", String(info.audioSSRC),
         "-f", "rtp",
         "-srtp_out_suite", "AES_CM_128_HMAC_SHA1_80",
         "-srtp_out_params", audioKey,
-        `srtp://${info.address}:${info.audioPort}?rtcpport=${info.audioPort}&pkt_size=188`,
+        `srtp://${info.address}:${info.audioPort}?rtcpport=${info.audioPort}&pkt_size=1200`,
       ];
 
       const proc = spawn(FFMPEG_BIN, args, { stdio: ["ignore", "ignore", "pipe"] });
