@@ -11,7 +11,7 @@
   <title>OmniSight NVR — Every angle, in view</title>
   <link rel="stylesheet" href="./static/css/style.css?v=5.0.0">
   <link rel="stylesheet" href="./static/css/refined.css?v=5.0.0">
-  <link rel="stylesheet" href="./static/css/vms.css?v=5.0.0">
+  <link rel="stylesheet" href="./static/css/vms.css?v=5.1.0">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js" defer></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js" defer></script>
@@ -174,6 +174,10 @@
           <button type="button" class="vms-nav-btn" id="navViewConfig" data-vms-view="config">
             <svg class="ui-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
             <span>Configuration</span>
+          </button>
+          <button type="button" class="vms-nav-btn" id="navViewCellular" data-vms-view="cellular">
+            <svg class="ui-svg" viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/></svg>
+            <span>4G/5G &amp; App Cams</span>
           </button>
           <button type="button" class="vms-nav-btn" id="navViewDevices" data-vms-view="devices">
             <svg class="ui-svg" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="7" rx="2"/><rect x="2" y="13" width="20" height="7" rx="2"/><circle cx="6.5" cy="7.5" r="1"/><circle cx="6.5" cy="16.5" r="1"/></svg>
@@ -786,6 +790,161 @@
                 <span style="font-size:11.5px;color:#64748b;">Settings sync directly to the hub and apply live to your camera stream.</span>
                 <button type="button" class="btn-action btn-primary" id="btnCfgSaveBottom">Save Configuration</button>
               </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- WORKSPACE 5: 4G/5G SIM-CARD & APP-ONLY WI-FI CAMERA INTEGRATOR -->
+      <section class="vms-view hidden" id="vmsViewCellular" aria-label="4G/5G SIM and App-Only Cameras">
+        <div class="vms-workspace-pad">
+          <div class="integrator-split">
+            <!-- STUDIO A: 4G / 5G SIM-CARD CAMERAS -->
+            <div class="integrator-card">
+              <div class="integrator-header">
+                <div>
+                  <h3>4G / 5G SIM-Card Camera Integration</h3>
+                  <p>Integrate standalone LTE/5G solar &amp; remote SIM cameras behind carrier-grade NAT (CGNAT) with no home Wi-Fi.</p>
+                </div>
+                <span class="mode-badge" style="color:#38bdf8;border-color:rgba(56,189,248,0.35);">4G / 5G LTE</span>
+              </div>
+              <form id="cellularCamForm" class="integrator-body">
+                <div class="integrator-mode-pills" id="cellularModePills">
+                  <button type="button" class="int-mode-btn active" data-cell-mode="push">Cloud Push / Webhook</button>
+                  <button type="button" class="int-mode-btn" data-cell-mode="vpn">4G VPN / Tailscale IP</button>
+                  <button type="button" class="int-mode-btn" data-cell-mode="p2p_bridge">SIM P2P UID / Bridge</button>
+                </div>
+
+                <div class="int-guide-box" id="cellModeGuide">
+                  <strong>CGNAT-Proof Outbound Push:</strong> Generates a private authenticated Push URL through your Raspberry Pi Cloudflare Tunnel so your 4G/5G camera or edge relay pushes live frames straight into OmniSight with zero port forwarding.
+                </div>
+
+                <div class="config-grid-2">
+                  <div class="config-field">
+                    <label for="cellCamName">Camera Name</label>
+                    <input type="text" id="cellCamName" required placeholder="Gate Solar 4G Camera">
+                  </div>
+                  <div class="config-field">
+                    <label for="cellCarrier">SIM Carrier / Network</label>
+                    <input type="text" id="cellCarrier" placeholder="Dialog / Mobitel / Airtel 4G/5G">
+                  </div>
+                </div>
+
+                <div class="config-grid-2 hidden" id="cellVpnFields">
+                  <div class="config-field">
+                    <label for="cellVpnIp">4G VPN / Tailscale IP</label>
+                    <input type="text" id="cellVpnIp" placeholder="100.x.y.z" style="font-family:var(--font-mono);">
+                  </div>
+                  <div class="config-field">
+                    <label for="cellRtspUrl">RTSP Stream URL (optional)</label>
+                    <input type="text" id="cellRtspUrl" placeholder="rtsp://admin:pass@100.x.y.z:554/stream1" style="font-family:var(--font-mono);">
+                  </div>
+                </div>
+
+                <div class="config-grid-2 hidden" id="cellP2pFields">
+                  <div class="config-field">
+                    <label for="cellP2pUid">SIM Camera Cloud UID / Serial</label>
+                    <input type="text" id="cellP2pUid" placeholder="e.g. V380 ID / Reolink UID / Serial" style="font-family:var(--font-mono);">
+                  </div>
+                  <div class="config-field">
+                    <label for="cellBridgeUrl">Local Bridge Stream URL (go2rtc / neolink)</label>
+                    <input type="text" id="cellBridgeUrl" placeholder="rtsp://127.0.0.1:8554/sim_cam1" style="font-family:var(--font-mono);">
+                  </div>
+                </div>
+
+                <div class="config-grid-2">
+                  <div class="config-field">
+                    <label for="cellUser">Camera Username</label>
+                    <input type="text" id="cellUser" value="admin">
+                  </div>
+                  <div class="config-field">
+                    <label for="cellPass">Camera Password / Code</label>
+                    <input type="password" id="cellPass" placeholder="••••••••">
+                  </div>
+                </div>
+
+                <button type="submit" class="btn-action btn-primary" id="btnRegisterCellular" style="justify-content:center;height:38px;">
+                  Register 4G / 5G SIM Camera &amp; Generate Push Key
+                </button>
+
+                <div class="int-result-box hidden" id="cellResultBox">
+                  <div style="font-weight:700;color:#ffffff;">✓ 4G/5G Camera Registered — Live Ingest Endpoint:</div>
+                  <div id="cellPushUrlOutput"></div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" class="btn-action btn-secondary" id="btnCopyCellPushUrl" style="height:28px;font-size:11px;">Copy Push URL</button>
+                    <button type="button" class="btn-action btn-primary" id="btnCellGoLive" style="height:28px;font-size:11px;">Open in Live View</button>
+                  </div>
+                </div>
+              </form>
+            </div>
+
+            <!-- STUDIO B: APP-ONLY WI-FI CAMERAS (NO WEB UI) -->
+            <div class="integrator-card">
+              <div class="integrator-header">
+                <div>
+                  <h3>App-Only Wi-Fi Cameras (No Web Address)</h3>
+                  <p>Connect smart Wi-Fi cameras that have no port-80 web page and only pair through a mobile app.</p>
+                </div>
+                <span class="mode-badge" style="color:#4ade80;border-color:rgba(74,222,128,0.35);">ZERO WEB UI</span>
+              </div>
+              <form id="appOnlyCamForm" class="integrator-body">
+                <div>
+                  <label style="display:block;font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">Select Camera Mobile App</label>
+                  <div class="app-ecosystem-grid" id="appEcosystemGrid">
+                    <button type="button" class="app-eco-btn active" data-app-key="tapo">Tapo / Kasa</button>
+                    <button type="button" class="app-eco-btn" data-app-key="ezviz">EZVIZ</button>
+                    <button type="button" class="app-eco-btn" data-app-key="imou">Imou Life</button>
+                    <button type="button" class="app-eco-btn" data-app-key="v380">V380 Pro</button>
+                    <button type="button" class="app-eco-btn" data-app-key="v360">V360 Pro</button>
+                    <button type="button" class="app-eco-btn" data-app-key="yoosee">Yoosee</button>
+                    <button type="button" class="app-eco-btn" data-app-key="tuya">Tuya / SmartLife</button>
+                    <button type="button" class="app-eco-btn" data-app-key="icsee">ICSee / XMEye</button>
+                    <button type="button" class="app-eco-btn" data-app-key="wyze">Wyze Cam</button>
+                    <button type="button" class="app-eco-btn" data-app-key="eufy">eufy Security</button>
+                    <button type="button" class="app-eco-btn" data-app-key="srihome">SriHome</button>
+                    <button type="button" class="app-eco-btn" data-app-key="reolink">Reolink</button>
+                  </div>
+                </div>
+
+                <div class="int-guide-box" id="appUnlockGuide">
+                  <strong>TP-Link Tapo / Kasa:</strong> In Tapo App: Camera → Settings → Advanced Settings → Camera Account → Create local username &amp; password.
+                </div>
+
+                <div class="config-grid-2">
+                  <div class="config-field">
+                    <label for="appCamName">Camera Label</label>
+                    <input type="text" id="appCamName" required placeholder="Living Room Tapo Cam">
+                  </div>
+                  <div class="config-field">
+                    <label for="appCamIp">Camera LAN IP (from router/app)</label>
+                    <input type="text" id="appCamIp" placeholder="192.168.1.50" style="font-family:var(--font-mono);">
+                  </div>
+                  <div class="config-field">
+                    <label for="appCamUser">App Camera Username</label>
+                    <input type="text" id="appCamUser" value="admin">
+                  </div>
+                  <div class="config-field">
+                    <label for="appCamPass" id="appCamPassLabel">App Password / Verification Code</label>
+                    <input type="password" id="appCamPass" placeholder="Camera password or 6-char sticker code">
+                  </div>
+                </div>
+
+                <div class="config-field">
+                  <label for="appCamBridgeUrl">Optional Local Bridge URL (for Cloud-Locked Tuya / Wyze / V380 via go2rtc)</label>
+                  <input type="text" id="appCamBridgeUrl" placeholder="Leave blank for direct RTSP, or enter rtsp://127.0.0.1:8554/cam" style="font-family:var(--font-mono);">
+                </div>
+
+                <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                  <button type="button" class="btn-action btn-secondary" id="btnAppProbeHidden" style="flex:1;justify-content:center;height:38px;">
+                    Probe Hidden Stream Ports
+                  </button>
+                  <button type="submit" class="btn-action btn-primary" id="btnAppConnectAdd" style="flex:1;justify-content:center;height:38px;">
+                    Connect &amp; Add to Live View
+                  </button>
+                </div>
+
+                <div class="int-result-box hidden" id="appProbeResultBox"></div>
+              </form>
             </div>
           </div>
         </div>
@@ -2082,6 +2241,6 @@
       }
     })();
   </script>
-  <script src="./static/js/app.js?v=5.0.0"></script>
+  <script src="./static/js/app.js?v=5.1.0"></script>
 </body>
 </html>

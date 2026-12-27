@@ -489,16 +489,17 @@ Direct router port forwarding allows direct connection to your home public IP:
 
 ---
 
-## 📶 Roadmap: 4G / 5G Standalone Cellular Cameras (Work in Progress)
+## 📶 4G / 5G SIM-Card Cameras & App-Only Wi-Fi Cameras (Zero Web UI)
 
-Today, OmniSight-NVR excels at unifying **LAN IP cameras, Wi-Fi cameras, and wired BNC coaxial DVRs** through a local hub or local tunnel machine.
+OmniSight VMS 5.0 includes a dedicated **4G/5G & App Cams** integrator studio (`#vmsViewCellular`) alongside **Live View**, **Playback**, and the **7-Section Camera Configuration Center** (*Local, System, Network, Voice/Audio, Image, Event, Storage*):
 
-**We are actively working on making other 4G/5G cellular cameras work with this project as well** — including solar and remote SIM-card security cameras that operate exclusively over mobile carrier networks (behind CGNAT with no home Wi-Fi or local LAN IP). Planned integration paths include:
-- Outbound **RTMP / RTSP push ingestion** directly into your OmniSight relay/hub so 4G/5G cameras can push streams out from behind carrier NAT.
-- **P2P / Cloud bridge & TUTK/V380/Yoosee 4G camera adapters** for popular cellular camera chipsets.
-- Lightweight **WireGuard / Tailscale cellular gateway profiles** for 4G/5G routers and field deployments.
-
-Contributions, packet captures, and hardware testing for 4G/5G camera models are very welcome!
+- **4G / 5G SIM-Card Cameras (`POST /api/cameras/register-cellular` + `POST /api/cameras/{id}/push?key=<stream_key>`):**
+  - **CGNAT-Proof Outbound Cloud Push:** Generates a private stream-key authenticated HTTPS Push URL through your local tunnel relay so standalone 4G/5G solar & SIM cameras (behind mobile carrier NAT) can push live JPEG frames directly into OmniSight with zero port forwarding.
+  - **4G VPN / Tailscale Mesh:** Connect 4G/5G routers and SIM cameras via their private VPN/Tailscale IP (`100.x.y.z`).
+  - **SIM P2P UID / Bridge:** Register cloud-only 4G SIM cameras (Reolink Go, V380 4G, Tuya 4G, EZVIZ 4G) via Device UID + local `go2rtc` / `neolink` bridge streams.
+  - *Note:* We are continuing to expand native adapters to make even more 4G/5G cellular camera chipsets work directly with this project!
+- **App-Only Wi-Fi Cameras With No Web Address (`POST /api/cameras/app-connect`):**
+  - Guided zero-web-UI connector and hidden-port prober for **12 mobile-app-only camera ecosystems**: **TP-Link Tapo/Kasa, EZVIZ, Imou Life, V380 Pro, V360 Pro, Yoosee, Tuya/Smart Life, ICSee/XMEye, Wyze, eufy Security, SriHome, and Reolink**—auto-discovering hidden RTSP/ONVIF ports (`554`, `2020`, `8554`, `8899`, `34567`, `37777`) and showing exact app unlock steps.
 
 ---
 

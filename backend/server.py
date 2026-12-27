@@ -12,7 +12,133 @@ import shutil
 import urllib.parse
 import urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+import hmac
+import secrets
 from typing import Dict, Any, Optional
+
+# Catalog of App-Only Wi-Fi Cameras (devices with NO port-80 web UI — mobile app only)
+APP_ONLY_CAMERA_PROFILES: Dict[str, Dict[str, Any]] = {
+    "tapo": {
+        "app_name": "TP-Link Tapo / Kasa",
+        "vendor": "tapo",
+        "default_port": 554,
+        "hidden_ports": [554, 2020],
+        "rtsp_template": "rtsp://{username}:{password}@{ip}:{port}/stream1",
+        "sub_template": "rtsp://{username}:{password}@{ip}:{port}/stream2",
+        "credential_label": "Tapo Camera Account (not TP-Link cloud email)",
+        "unlock_steps": "In Tapo App: Camera → Settings → Advanced Settings → Camera Account → Create local username & password."
+    },
+    "ezviz": {
+        "app_name": "EZVIZ / Hik-Connect",
+        "vendor": "hikvision",
+        "default_port": 554,
+        "hidden_ports": [554, 8000],
+        "rtsp_template": "rtsp://{username}:{password}@{ip}:{port}/h264_stream",
+        "sub_template": "rtsp://{username}:{password}@{ip}:{port}/h264_stream",
+        "credential_label": "6-Letter Verification Code (printed on camera sticker)",
+        "unlock_steps": "Use username 'admin' and the 6-character Verification Code on the camera label as password. Disable Image Encryption in EZVIZ App → Settings → Image Encryption."
+    },
+    "imou": {
+        "app_name": "Imou Life (Dahua Consumer)",
+        "vendor": "dahua",
+        "default_port": 554,
+        "hidden_ports": [554, 37777],
+        "rtsp_template": "rtsp://{username}:{password}@{ip}:{port}/cam/realmonitor?channel=1&subtype=0",
+        "sub_template": "rtsp://{username}:{password}@{ip}:{port}/cam/realmonitor?channel=1&subtype=1",
+        "credential_label": "Safety Code (8-char code on camera QR sticker)",
+        "unlock_steps": "Use username 'admin' and the Safety Code on the camera label as password. No web UI needed—RTSP runs natively on port 554."
+    },
+    "v380": {
+        "app_name": "V380 / V380 Pro",
+        "vendor": "v380_pro",
+        "default_port": 554,
+        "hidden_ports": [554, 8899, 8800],
+        "rtsp_template": "rtsp://{username}:{password}@{ip}:{port}/live/ch00_1",
+        "sub_template": "rtsp://{username}:{password}@{ip}:{port}/live/ch00_0",
+        "credential_label": "V380 Device Password (set in app)",
+        "unlock_steps": "Enable LAN RTSP on V380 Pro (or place ceshi.ini with rtsp=1 on microSD). For cloud-only models, enter your V380 Device ID or local go2rtc bridge URL."
+    },
+    "v360": {
+        "app_name": "V360 Pro / Qianniao",
+        "vendor": "v360_pro",
+        "default_port": 554,
+        "hidden_ports": [554, 8899, 8554],
+        "rtsp_template": "rtsp://{username}:{password}@{ip}:{port}/live/ch00_1",
+        "sub_template": "rtsp://{username}:{password}@{ip}:{port}/live/ch00_0",
+        "credential_label": "V360 Device Password",
+        "unlock_steps": "Enable ONVIF/RTSP inside V360 Pro App → Device Settings → Network/ONVIF, or connect via a local go2rtc bridge."
+    },
+    "yoosee": {
+        "app_name": "Yoosee App",
+        "vendor": "yoosee",
+        "default_port": 554,
+        "hidden_ports": [554, 5000],
+        "rtsp_template": "rtsp://{username}:{password}@{ip}:{port}/onvif1",
+        "sub_template": "rtsp://{username}:{password}@{ip}:{port}/onvif2",
+        "credential_label": "RTSP Password (from Yoosee App)",
+        "unlock_steps": "In Yoosee App: Settings → Record / RTSP Switch → Enable RTSP and set the RTSP password (username is 'admin')."
+    },
+    "tuya": {
+        "app_name": "Tuya / Smart Life",
+        "vendor": "tuya",
+        "default_port": 8554,
+        "hidden_ports": [8554, 554, 6668],
+        "rtsp_template": "rtsp://{username}:{password}@{ip}:{port}/Streaming/Channels/101",
+        "sub_template": "rtsp://{username}:{password}@{ip}:{port}/Streaming/Channels/102",
+        "credential_label": "ONVIF Password or Bridge URL",
+        "unlock_steps": "In Smart Life App: Camera → Settings → ONVIF → Enable ONVIF & set password. For non-ONVIF Tuya cameras, paste your go2rtc / tuya-ipc bridge URL."
+    },
+    "icsee": {
+        "app_name": "ICSee / XMEye",
+        "vendor": "xiongmai",
+        "default_port": 554,
+        "hidden_ports": [554, 34567, 8899],
+        "rtsp_template": "rtsp://{username}:{password}@{ip}:{port}/user={username}&password={password}&channel=1&stream=0.sdp",
+        "sub_template": "rtsp://{username}:{password}@{ip}:{port}/user={username}&password={password}&channel=1&stream=1.sdp",
+        "credential_label": "Device Password (blank or set in ICSee)",
+        "unlock_steps": "ICSee/XMEye cameras run hidden RTSP on port 554 and CMS on 34567 without a web page. Also supports flashing OpenIPC for native WebRTC."
+    },
+    "wyze": {
+        "app_name": "Wyze Cam App",
+        "vendor": "wyze",
+        "default_port": 554,
+        "hidden_ports": [554, 8554],
+        "rtsp_template": "rtsp://{username}:{password}@{ip}:{port}/live",
+        "sub_template": "rtsp://{username}:{password}@{ip}:{port}/live",
+        "credential_label": "RTSP Firmware / wyze-bridge URL",
+        "unlock_steps": "Use Wyze RTSP firmware (or Thingino/OpenIPC), OR run docker-wyze-bridge / go2rtc and paste its local rtsp:// stream URL."
+    },
+    "eufy": {
+        "app_name": "eufy Security App",
+        "vendor": "eufy",
+        "default_port": 554,
+        "hidden_ports": [554],
+        "rtsp_template": "rtsp://{username}:{password}@{ip}:{port}/live0",
+        "sub_template": "rtsp://{username}:{password}@{ip}:{port}/live0",
+        "credential_label": "NAS / RTSP Credentials from eufy App",
+        "unlock_steps": "In eufy App: Camera Settings → Storage → NAS (RTSP) → Enable RTSP Stream and copy the generated credentials."
+    },
+    "srihome": {
+        "app_name": "SriHome / SriCam App",
+        "vendor": "srihome",
+        "default_port": 554,
+        "hidden_ports": [554, 5000],
+        "rtsp_template": "rtsp://{username}:{password}@{ip}:{port}/onvif1",
+        "sub_template": "rtsp://{username}:{password}@{ip}:{port}/onvif2",
+        "credential_label": "SriHome App Device Password",
+        "unlock_steps": "In SriHome App: Settings → System Settings → Set local password; RTSP runs on port 554 (/onvif1) with zero web UI."
+    },
+    "reolink": {
+        "app_name": "Reolink App",
+        "vendor": "reolink",
+        "default_port": 554,
+        "hidden_ports": [554, 9000, 8000],
+        "rtsp_template": "rtsp://{username}:{password}@{ip}:{port}/h264Preview_01_main",
+        "sub_template": "rtsp://{username}:{password}@{ip}:{port}/h264Preview_01_sub",
+        "credential_label": "Reolink Device Password",
+        "unlock_steps": "In Reolink App: Settings → Network → Advanced → Server Settings → Enable RTSP (554) and ONVIF (8000)."
+    }
+}
 
 # Ensure backend directory is in sys.path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -448,6 +574,11 @@ class OmniSightHandler(BaseHTTPRequestHandler):
             self.wfile.write(frame)
             return
 
+        # Public catalog of App-Only Wi-Fi Camera profiles (no web UI)
+        if path == "/api/app-camera-profiles":
+            self.send_json(APP_ONLY_CAMERA_PROFILES)
+            return
+
         # Protect all remaining /api/* endpoints
         if path.startswith("/api/"):
             session = self.get_authenticated_user(query)
@@ -556,6 +687,54 @@ class OmniSightHandler(BaseHTTPRequestHandler):
         if parsed is None:
             return
         path = parsed.path
+        query = urllib.parse.parse_qs(parsed.query)
+
+        # Authenticated-by-Stream-Key Push Endpoint for 4G/5G SIM-Card Cameras (works through CGNAT/Cloudflare Tunnel!)
+        # Accepts EITHER raw image/jpeg binary body OR JSON {"frame_base64": "..."}
+        if path.startswith("/api/cameras/") and path.endswith("/push"):
+            cam_id = path.split("/")[3]
+            cam = config_manager.get_camera(cam_id)
+            if not cam:
+                self.send_json({"error": "Camera not found"}, 404)
+                return
+            expected_key = str(cam.get("ingest_key") or "")
+            provided_key = (
+                (query.get("key", [""])[0] or "").strip()
+                or (self.headers.get("X-Stream-Key") or "").strip()
+            )
+            if not expected_key or not provided_key or not hmac.compare_digest(expected_key, provided_key):
+                self.send_json({"error": "Invalid or missing stream key"}, 401)
+                return
+            session = stream_manager.get_session(cam_id)
+            if not session:
+                stream_manager.refresh_cameras()
+                session = stream_manager.get_session(cam_id)
+            if not session:
+                self.send_json({"error": "Camera session unavailable"}, 503)
+                return
+            raw_body = self.read_raw_body()
+            ctype = (self.headers.get("Content-Type") or "").lower()
+            frame_bytes = b""
+            if "json" in ctype:
+                try:
+                    import base64
+                    jdata = json.loads(raw_body.decode("utf-8"))
+                    b64 = jdata.get("frame_base64", "")
+                    if "," in b64:
+                        b64 = b64.split(",", 1)[1]
+                    frame_bytes = base64.b64decode(b64)
+                except Exception as e:
+                    self.send_json({"error": f"Invalid JSON frame payload: {e}"}, 400)
+                    return
+            else:
+                frame_bytes = raw_body
+            if not frame_bytes or len(frame_bytes) < 64:
+                self.send_json({"error": "Empty or invalid JPEG frame body"}, 400)
+                return
+            session.push_frame(frame_bytes)
+            self.send_json({"status": "ok", "camera_id": cam_id, "bytes": len(frame_bytes)})
+            return
+
         body_data = self.read_json_body()
 
         # Auth API: Login
@@ -937,6 +1116,172 @@ class OmniSightHandler(BaseHTTPRequestHandler):
                 )
             status_code = 400 if res.get("status") == "error" else 200
             self.send_json(res, status_code)
+            return
+
+        # API: Register a 4G/5G SIM-Card Camera (Push Webhook over Tunnel, 4G VPN Mesh, or P2P/Bridge UID)
+        if path == "/api/cameras/register-cellular":
+            name = (body_data.get("name") or "4G/5G Cellular Camera").strip()
+            mode = (body_data.get("mode") or "push").strip().lower()
+            carrier = (body_data.get("carrier") or "4G/5G LTE SIM").strip()
+            group = (body_data.get("group") or "4G / 5G Cellular").strip()
+            vendor = (body_data.get("vendor") or "cellular_4g").strip()
+            vpn_ip = (body_data.get("vpn_ip") or "").strip()
+            rtsp_url = (body_data.get("stream_url") or "").strip()
+            p2p_uid = (body_data.get("p2p_uid") or "").strip()
+            bridge_url = (body_data.get("bridge_url") or "").strip()
+            username = (body_data.get("username") or "admin").strip()
+            password = body_data.get("password") or ""
+
+            ingest_key = secrets.token_hex(12)
+            cam_id = f"cam-4g-{secrets.token_hex(4)}"
+
+            if mode == "vpn" and (rtsp_url or vpn_ip):
+                final_stream = rtsp_url or f"rtsp://{urllib.parse.quote(username)}:{urllib.parse.quote(password)}@{vpn_ip}:554/Streaming/Channels/101"
+                ip_val = vpn_ip or "100.64.0.1"
+            elif mode == "p2p_bridge" and bridge_url:
+                final_stream = bridge_url
+                ip_val = vpn_ip or p2p_uid or "cellular-p2p"
+            else:
+                mode = "push"
+                final_stream = f"node://{cam_id}"
+                ip_val = p2p_uid or "4G-SIM-PUSH"
+
+            cam_record = {
+                "id": cam_id,
+                "name": name,
+                "vendor": vendor,
+                "group": group,
+                "ip": ip_val,
+                "port": 554,
+                "username": username,
+                "password": password,
+                "stream_url": final_stream,
+                "sub_stream_url": final_stream,
+                "is_simulated": False,
+                "legacy_polling": False,
+                "status": "connecting",
+                "fps": int(body_data.get("fps") or 15),
+                "resolution": body_data.get("resolution") or "1280x720",
+                "ptz": bool(body_data.get("ptz", False)),
+                "two_way_audio": bool(body_data.get("two_way_audio", True)),
+                "cellular_mode": mode,
+                "cellular_carrier": carrier,
+                "cellular_uid": p2p_uid,
+                "ingest_key": ingest_key,
+                "notes": f"4G/5G SIM Camera ({carrier}) · Mode: {mode.upper()}" + (f" · UID: {p2p_uid}" if p2p_uid else "")
+            }
+            added = config_manager.add_camera(cam_record)
+            stream_manager.refresh_cameras()
+
+            # Resolve best public HTTPS tunnel base URL for outbound cellular push
+            tunnel_base = ""
+            tunnel_meta_path = os.path.join(DATA_DIR, "active_tunnel.json")
+            if os.path.exists(tunnel_meta_path):
+                try:
+                    with open(tunnel_meta_path, "r", encoding="utf-8") as tf:
+                        tmeta = json.load(tf)
+                        tunnel_base = (tmeta.get("cloud_url") or "").rstrip("/")
+                except Exception:
+                    pass
+            relay_ip = os.environ.get("OMNISIGHT_RELAY_IP", "192.168.1.7")
+            public_base = tunnel_base or f"http://{relay_ip}:{cloud_relay_manager.port}"
+            push_url = f"{public_base}/api/cameras/{added['id']}/push?key={ingest_key}"
+
+            self.send_json({
+                "status": "ok",
+                "camera": added,
+                "mode": mode,
+                "ingest_key": ingest_key,
+                "http_push_url": push_url,
+                "lan_push_url": f"http://{relay_ip}:{cloud_relay_manager.port}/api/cameras/{added['id']}/push?key={ingest_key}",
+                "ffmpeg_push_example": f"ffmpeg -i <4g_cam_source> -vf scale=1280:-2 -r 10 -f image2pipe -vcodec mjpeg - | curl -X POST -H 'Content-Type: image/jpeg' --data-binary @- '{push_url}'"
+            }, 201)
+            return
+
+        # API: Connect / Probe App-Only Wi-Fi Camera (No Web UI — Tapo, EZVIZ, Imou, V380, Yoosee, Tuya, ICSee, Wyze, Eufy...)
+        if path == "/api/cameras/app-connect":
+            app_key = (body_data.get("app") or "tapo").strip().lower()
+            profile = APP_ONLY_CAMERA_PROFILES.get(app_key, APP_ONLY_CAMERA_PROFILES["tapo"])
+            ip = (body_data.get("ip") or "").strip()
+            port = int(body_data.get("port") or profile["default_port"])
+            username = (body_data.get("username") or "admin").strip()
+            password = body_data.get("password") or ""
+            bridge_url = (body_data.get("bridge_url") or "").strip()
+            name = (body_data.get("name") or f"{profile['app_name']} Camera").strip()
+            group = (body_data.get("group") or "App Wi-Fi Cameras").strip()
+            probe_only = bool(body_data.get("probe_only", False))
+
+            u_enc = urllib.parse.quote(username, safe="")
+            p_enc = urllib.parse.quote(password, safe="")
+            if bridge_url:
+                main_url = bridge_url
+                sub_url = bridge_url
+            elif ip:
+                main_url = profile["rtsp_template"].format(username=u_enc, password=p_enc, ip=ip, port=port)
+                sub_url = profile["sub_template"].format(username=u_enc, password=p_enc, ip=ip, port=port)
+            else:
+                self.send_json({"error": "Either camera LAN IP or local bridge_url is required"}, 400)
+                return
+
+            if probe_only:
+                open_ports = []
+                if ip:
+                    for test_port in dict.fromkeys([port, *profile["hidden_ports"]]):
+                        try:
+                            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                            s.settimeout(0.8)
+                            if s.connect_ex((ip, int(test_port))) == 0:
+                                open_ports.append(int(test_port))
+                            s.close()
+                        except Exception:
+                            pass
+                probe_res = probe_camera_connection(
+                    ip=ip,
+                    port=port,
+                    username=username,
+                    password=password,
+                    vendor=profile["vendor"],
+                    stream_url=main_url,
+                ) if ip else {"status": "bridge", "recommended_mode": "Bridge URL"}
+                self.send_json({
+                    "status": "ok",
+                    "app": app_key,
+                    "app_name": profile["app_name"],
+                    "open_hidden_ports": open_ports,
+                    "generated_rtsp_url": main_url,
+                    "probe": probe_res,
+                    "unlock_steps": profile["unlock_steps"]
+                })
+                return
+
+            cam_record = {
+                "name": name,
+                "vendor": profile["vendor"],
+                "group": group,
+                "ip": ip or "app-bridge",
+                "port": port,
+                "username": username,
+                "password": password,
+                "stream_url": main_url,
+                "sub_stream_url": sub_url,
+                "is_simulated": False,
+                "legacy_polling": False,
+                "status": "connecting",
+                "fps": int(body_data.get("fps") or 25),
+                "resolution": body_data.get("resolution") or "1280x720",
+                "ptz": True,
+                "two_way_audio": True,
+                "app_ecosystem": app_key,
+                "notes": f"App-Only Wi-Fi Camera ({profile['app_name']}) · Zero Web UI"
+            }
+            added = config_manager.add_camera(cam_record)
+            stream_manager.refresh_cameras()
+            self.send_json({
+                "status": "ok",
+                "camera": added,
+                "app_name": profile["app_name"],
+                "generated_rtsp_url": main_url
+            }, 201)
             return
 
         # API: Ingest Live Frame from Browser Camera Node
