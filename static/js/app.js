@@ -2932,6 +2932,20 @@ async function detectBackend(accountPlan = null, ownerPasswordForHub = "") {
           authToken = "";
           sessionStorage.removeItem("omnisight_token");
           localStorage.removeItem("omnisight_token");
+          if (ownerMode) {
+            // Prompt owner cleanly on the Account Gate so a single login mints a fresh hub Bearer token
+            showAccountGate("signin");
+            const gateUserEl = document.getElementById("gateUsername");
+            if (gateUserEl && activeAccountSession?.username) {
+              gateUserEl.value = activeAccountSession.username;
+            }
+            const gateAlertEl = document.getElementById("accountGateAlert");
+            if (gateAlertEl) {
+              gateAlertEl.textContent = "Sign in to activate your live Raspberry Pi camera session.";
+              gateAlertEl.classList.remove("hidden");
+            }
+            return;
+          }
           if (activeAccountSession) {
             updateAuthUI(true, activeAccountSession.username);
           } else {
@@ -3578,6 +3592,7 @@ function setupCameraPlayer(cam) {
           // Extract every complete JPEG (SOI 0xFF 0xD8 ... EOI 0xFF 0xD9), keeping only freshest frame
           let latestJpeg = null;
           let searchOffset = 0;
+          let slicedInLoop = false;
           while (searchOffset < buffer.length - 1) {
             let soi = -1;
             for (let i = searchOffset; i < buffer.length - 1; i++) {
@@ -3588,6 +3603,7 @@ function setupCameraPlayer(cam) {
             }
             if (soi === -1) {
               buffer = buffer.slice(Math.max(0, buffer.length - 2));
+              slicedInLoop = true;
               break;
             }
             let eoi = -1;
@@ -3598,17 +3614,21 @@ function setupCameraPlayer(cam) {
               }
             }
             if (eoi === -1) {
-              if (soi > 0) buffer = buffer.slice(soi);
+              if (soi > 0) {
+                buffer = buffer.slice(soi);
+                slicedInLoop = true;
+              }
               break;
             }
             latestJpeg = buffer.slice(soi, eoi);
             searchOffset = eoi;
             if (searchOffset >= buffer.length - 1) {
               buffer = new Uint8Array(0);
+              slicedInLoop = true;
               break;
             }
           }
-          if (searchOffset > 0 && buffer.length > searchOffset) {
+          if (!slicedInLoop && searchOffset > 0 && buffer.length > searchOffset) {
             buffer = buffer.slice(searchOffset);
           }
 
@@ -3639,6 +3659,16 @@ function setupCameraPlayer(cam) {
         pollingIntervals[cam.id] = setTimeout(() => startLiveMjpegStream(attempt + 1), framesReceived > 0 ? 500 : 1000);
       }
     };
+
+    // Paint an immediate first frame via /snapshot so the camera tile appears instantly,
+    // while startLiveMjpegStream streams continuous real-time frames right on top.
+    fetch(apiUrl(`/api/cameras/${cam.id}/snapshot?token=${encodeURIComponent(authToken)}&_init=${Date.now()}`), {
+      cache: "no-store",
+      mode: "cors"
+    })
+      .then((r) => (r.ok ? r.blob() : null))
+      .then((b) => { if (b && b.size > 100 && !currentBlobUrl) setFrameBlob(b, null); })
+      .catch(() => {});
 
     startLiveMjpegStream(0);
     return;
