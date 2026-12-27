@@ -20,6 +20,9 @@ data/snapshots/*
 data/homekit_state.json
 data/go2rtc_homekit.yaml
 data/homekit_bridge.log
+data/homekit_hksv_persist/
+data/homekit_hksv_state.json
+backend/homekit_hksv/node_modules/
 
 # Logs
 *.log

@@ -860,6 +860,10 @@ class OmniSightHandler(BaseHTTPRequestHandler):
             self.send_json(homekit_manager.reset_pairing(cam_id))
             return
 
+        if path == "/api/homekit/test-motion":
+            self.send_json(homekit_manager.trigger_hksv_motion_test())
+            return
+
         # API: 4G Cloud Relay Toggle
         if path == "/api/cloud-relay/toggle":
             enable = body_data.get("enable", True)

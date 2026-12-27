@@ -1,0 +1,10 @@
+{
+  "name": "omnisight-homekit-hksv",
+  "version": "1.0.0",
+  "private": true,
+  "description": "OmniSight-NVR Full Apple HomeKit + HKSV + Motion + Two-Way Audio + Night Vision Bridge",
+  "main": "hksv_bridge.js",
+  "dependencies": {
+    "hap-nodejs": "^1.0.1"
+  }
+}

@@ -7425,12 +7425,57 @@ function renderHomekitStatus(data) {
 
   if (!grid) return;
   const cams = Array.isArray(data.cameras) ? data.cameras : [];
-  if (!cams.length) {
+  const pro = data.hksv_pro;
+  let html = "";
+
+  if (pro && pro.running) {
+    const proQr = pro.qr_svg_url
+      ? `<img src="${pro.qr_svg_url}" alt="Apple HomeKit Pro HKSV QR Code">`
+      : `<span style="font-size:10px;color:#636366;">Use PIN</span>`;
+    const featPills = (pro.features || [])
+      .map((f) => `<span class="hk-feat-pill">${escapeHtml(f)}</span>`)
+      .join("");
+    const proStatus = pro.paired
+      ? `Paired · HKSV ${pro.recording_active ? "Recording Armed" : "Ready"} · Motion Events: ${pro.motion_count || 0}`
+      : `Ready to Pair · All Apple HomeKit Pro & HKSV Features Active (via Pi RTSP)`;
+
+    html += `
+      <div class="hk-cam-card hk-pro-card">
+        <div class="hk-cam-top">
+          <div>
+            <strong>${escapeHtml(pro.name || "Hikvision Pro HKSV")}</strong>
+            <span>${escapeHtml(proStatus)}</span>
+          </div>
+          <span class="hk-status-pill running">All Features · HKSV</span>
+        </div>
+
+        <div class="hk-label-sticker">
+          <div class="hk-label-left">
+            <div class="hk-home-badge">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1d1d1f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 20v-9.5z"/><path d="M9 21.5V14h6v7.5"/></svg>
+              <span>HomeKit Pro · HKSV</span>
+            </div>
+            <div class="hk-pin-digits">${escapeHtml(pro.pin_formatted || "482-91-635")}</div>
+            <div class="hk-setup-id">ID: ${escapeHtml(pro.setup_id || "HKSV")} · ${escapeHtml(pro.mac || "")}</div>
+          </div>
+          <div class="hk-qr-box">${proQr}</div>
+        </div>
+
+        <div class="hk-feat-grid">${featPills}</div>
+
+        <div class="hk-cam-controls">
+          <span style="font-size:11.5px;color:var(--ap-label-secondary);">Source: <code>${escapeHtml(pro.pi_rtsp_source || "")}</code></span>
+          <button type="button" class="btn-action btn-primary" id="btnHkTestMotion">Test Motion Alert</button>
+        </div>
+      </div>`;
+  }
+
+  if (!cams.length && !html) {
     grid.innerHTML = `<div class="hk-banner-note">Add a live IP camera first to export it to Apple HomeKit.</div>`;
     return;
   }
 
-  grid.innerHTML = cams.map((c) => {
+  grid.innerHTML = html + cams.map((c) => {
     const stateLabel = !c.supported
       ? "Simulated (RTSP required for HomeKit)"
       : (c.paired ? `Paired with Apple Home (${c.pairing_count})` : (c.enabled ? "Ready to Pair in Apple Home" : "Disabled"));
@@ -7472,6 +7517,23 @@ function renderHomekitStatus(data) {
         </div>` : ""}
       </div>`;
   }).join("");
+
+  document.getElementById("btnHkTestMotion")?.addEventListener("click", async () => {
+    try {
+      const res = await authFetch("/api/homekit/test-motion", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}"
+      });
+      const r = await res.json();
+      if (r.ok) {
+        showNotification("Motion alert fired to Apple HomeKit! Check your iPhone.", "success");
+        loadHomekitStatus();
+      } else {
+        showNotification(r.error || "Failed to fire motion test", "error");
+      }
+    } catch (e) {}
+  });
 
   grid.querySelectorAll(".hk-enable-toggle").forEach((el) => {
     el.addEventListener("change", async () => {

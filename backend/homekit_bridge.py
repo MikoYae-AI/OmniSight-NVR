@@ -503,6 +503,34 @@ class HomeKitBridgeManager:
                 return self.start()
             return self.get_status()
 
+    def _probe_hksv_pro(self) -> Optional[Dict[str, Any]]:
+        import urllib.request
+        hksv_url = (os.environ.get("OMNISIGHT_HKSV_API_URL") or "http://127.0.0.1:1985").rstrip("/")
+        try:
+            with urllib.request.urlopen(f"{hksv_url}/status", timeout=1.5) as resp:
+                if resp.status == 200:
+                    data = json.loads(resp.read().decode("utf-8"))
+                    uri = data.get("setup_uri") or generate_setup_uri(
+                        data.get("pin") or "48291635",
+                        data.get("setup_id") or "HKSV",
+                    )
+                    data["setup_uri"] = uri
+                    data["qr_svg_url"] = render_qr_svg_data_url(uri)
+                    return data
+        except Exception:
+            return None
+        return None
+
+    def trigger_hksv_motion_test(self) -> Dict[str, Any]:
+        import urllib.request
+        hksv_url = (os.environ.get("OMNISIGHT_HKSV_API_URL") or "http://127.0.0.1:1985").rstrip("/")
+        req = urllib.request.Request(f"{hksv_url}/trigger-motion", data=b"{}", method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=2.0) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
     def get_status(self) -> Dict[str, Any]:
         with self._lock:
             remote_info = self._probe_remote_bridge() if self.remote_url else None
@@ -545,6 +573,7 @@ class HomeKitBridgeManager:
                     "qr_svg_url": render_qr_svg_data_url(setup_uri),
                 })
 
+            hksv_pro = self._probe_hksv_pro()
             return {
                 "available": True if self.remote_url else bool(binary),
                 "binary_path": self.remote_url or (binary or ""),
@@ -555,5 +584,6 @@ class HomeKitBridgeManager:
                 "rtsp_port": int(self._state.get("rtsp_port", 8554)),
                 "uptime_sec": round(time.time() - self._started_at, 1) if (not self.remote_url and running and self._started_at) else 0,
                 "last_error": (remote_info.get("error", "") if (remote_info and not running) else self._last_error),
+                "hksv_pro": hksv_pro,
                 "cameras": cam_entries,
             }

@@ -1307,6 +1307,28 @@ body.video-fit-contain .cfg-live-preview-box img {
   font-size: 12px;
 }
 
+.hk-pro-card {
+  grid-column: 1 / -1;
+  border-color: rgba(10, 132, 255, 0.35);
+}
+
+.hk-feat-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hk-feat-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 550;
+  background: var(--ap-fill-quaternary);
+  color: var(--ap-label);
+}
+
 /* ── Responsive iOS Floating Bottom Tab Bar (Aligned at 1024px — Zero Dead Zone) */
 @media (max-width: 1180px) {
   .top-nav .route-pill {
