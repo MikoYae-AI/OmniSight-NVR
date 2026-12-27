@@ -3472,11 +3472,17 @@ function setupCameraPlayer(cam) {
     return;
   }
 
-  if (localApiAvailable) {
+  // Render simulated demo cameras locally on HTML5 canvas so 100% of tunnel/LAN bandwidth
+  // goes exclusively to real physical cameras (e.g. Hikvision DS) at maximum FPS!
+  const isSimulatedCam = Boolean(cam.is_simulated) || String(cam.stream_url || "").trim().startsWith("sim://");
+  if (localApiAvailable && !isSimulatedCam) {
     const img = document.createElement("img");
     img.className = "video-feed";
     img.alt = cam.name;
     container.insertBefore(img, container.firstChild);
+
+    const isRemoteTunnel = Boolean(hubBaseUrl && hubBaseUrl.includes("trycloudflare.com"));
+    const fastParam = isRemoteTunnel ? "&fast=1" : "";
 
     // Abort any previous stream reader attached to this camera slot
     if (!window._omniStreamControllers) window._omniStreamControllers = {};
@@ -3517,7 +3523,7 @@ function setupCameraPlayer(cam) {
         window._omniStreamControllers[cam.id] = ctrl;
         const timer = setTimeout(() => ctrl.abort(), 4500);
         try {
-          const snapUrl = apiUrl(`/api/cameras/${cam.id}/snapshot?token=${encodeURIComponent(authToken)}&_t=${Date.now()}`);
+          const snapUrl = apiUrl(`/api/cameras/${cam.id}/snapshot?token=${encodeURIComponent(authToken)}${fastParam}&_t=${Date.now()}`);
           const res = await fetch(snapUrl, { cache: "no-store", mode: "cors", signal: ctrl.signal });
           clearTimeout(timer);
           if (res.ok) {
@@ -3534,7 +3540,7 @@ function setupCameraPlayer(cam) {
             }
           }
           if (!stopped && img.isConnected) {
-            pollingIntervals[cam.id] = setTimeout(pumpOnce, 50);
+            pollingIntervals[cam.id] = setTimeout(pumpOnce, 15);
           }
         } catch (err) {
           clearTimeout(timer);
@@ -3564,7 +3570,7 @@ function setupCameraPlayer(cam) {
       let measuredFps = 0;
 
       try {
-        const streamUrl = apiUrl(`/api/cameras/${cam.id}/stream?token=${encodeURIComponent(authToken)}&_s=${Date.now()}`);
+        const streamUrl = apiUrl(`/api/cameras/${cam.id}/stream?token=${encodeURIComponent(authToken)}${fastParam}&_s=${Date.now()}`);
         const res = await fetch(streamUrl, { cache: "no-store", mode: "cors", signal: ctrl.signal });
         if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
 
@@ -3662,7 +3668,7 @@ function setupCameraPlayer(cam) {
 
     // Paint an immediate first frame via /snapshot so the camera tile appears instantly,
     // while startLiveMjpegStream streams continuous real-time frames right on top.
-    fetch(apiUrl(`/api/cameras/${cam.id}/snapshot?token=${encodeURIComponent(authToken)}&_init=${Date.now()}`), {
+    fetch(apiUrl(`/api/cameras/${cam.id}/snapshot?token=${encodeURIComponent(authToken)}${fastParam}&_init=${Date.now()}`), {
       cache: "no-store",
       mode: "cors"
     })

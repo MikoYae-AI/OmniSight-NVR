@@ -415,7 +415,8 @@ class OmniSightHandler(BaseHTTPRequestHandler):
             if not session:
                 self.send_json({"error": "Camera not found"}, 404)
                 return
-            self.serve_mjpeg_stream(session)
+            fast_mode = query.get("fast", ["0"])[0] in ("1", "true", "yes")
+            self.serve_mjpeg_stream(session, fast_mode=fast_mode)
             return
 
         if path.startswith("/api/cameras/") and path.endswith("/snapshot"):
@@ -426,6 +427,8 @@ class OmniSightHandler(BaseHTTPRequestHandler):
                 return
             live = session.get_status()
             frame = session.get_latest_frame()
+            if query.get("fast", ["0"])[0] in ("1", "true", "yes"):
+                frame = self._get_fast_tunnel_frame(session, frame)
             self.send_response(200)
             self.send_header("Content-Type", "image/jpeg")
             self.send_header("Content-Length", str(len(frame)))
@@ -1088,7 +1091,30 @@ class OmniSightHandler(BaseHTTPRequestHandler):
         except Exception as e:
             self.send_error(500, f"Error reading file: {e}")
 
-    def serve_mjpeg_stream(self, session):
+    def _get_fast_tunnel_frame(self, session, frame: bytes, max_width: int = 854, quality: int = 52) -> bytes:
+        """Compact ~15KB JPEG variant cached per source frame for high-FPS Cloudflare tunnel delivery."""
+        if not frame or len(frame) <= 20000:
+            return frame
+        cached_src = getattr(session, "_fast_src_ref", None)
+        cached_out = getattr(session, "_fast_out_bytes", None)
+        if cached_src is frame and cached_out:
+            return cached_out
+        try:
+            import io
+            from PIL import Image
+            with Image.open(io.BytesIO(frame)) as im:
+                if im.width > max_width:
+                    im.thumbnail((max_width, max_width), Image.Resampling.BILINEAR)
+                buf = io.BytesIO()
+                im.save(buf, format="JPEG", quality=quality, optimize=False)
+                out = buf.getvalue()
+                session._fast_src_ref = frame
+                session._fast_out_bytes = out
+                return out
+        except Exception:
+            return frame
+
+    def serve_mjpeg_stream(self, session, fast_mode: bool = False):
         """Streams continuous HTTP/1.1 chunked multipart/x-mixed-replace JPEG frames with zero-delay flush.
 
         Using HTTP/1.1 Transfer-Encoding: chunked prevents Cloudflare Edge / HTTP/2 reverse proxies
@@ -1143,11 +1169,12 @@ class OmniSightHandler(BaseHTTPRequestHandler):
                 frame = session.get_latest_frame()
 
                 if frame is not last_frame_bytes:
+                    out_frame = self._get_fast_tunnel_frame(session, frame) if fast_mode else frame
                     part = (
                         b"--frame\r\n"
                         b"Content-Type: image/jpeg\r\n"
-                        b"Content-Length: " + str(len(frame)).encode("ascii") + b"\r\n\r\n"
-                        + frame + b"\r\n"
+                        b"Content-Length: " + str(len(out_frame)).encode("ascii") + b"\r\n\r\n"
+                        + out_frame + b"\r\n"
                     )
                     write_chunk(part)
                     last_frame_bytes = frame
