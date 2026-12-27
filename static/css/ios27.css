@@ -649,11 +649,40 @@ body.theme-field {
 }
 
 .camera-grid.grid-1x1 {
+  grid-template-columns: minmax(0, 1fr) !important;
   grid-template-rows: minmax(calc(100dvh - 134px), 1fr) !important;
+  grid-auto-rows: minmax(calc(100dvh - 134px), 1fr) !important;
 }
 
 .camera-grid.grid-2x2 {
   grid-auto-rows: minmax(calc((100dvh - 146px) / 2), 1fr) !important;
+}
+
+/* Enforce Fill-Window (object-fit: cover) by default across Live, Playback & Preview */
+.video-container {
+  max-height: none !important;
+  height: 100% !important;
+  aspect-ratio: auto !important;
+}
+
+.video-container .video-feed,
+.video-container img.video-feed,
+.video-container video.video-feed,
+.video-container canvas.video-feed,
+.playback-viewport img,
+.cfg-live-preview-box img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+}
+
+body.video-fit-contain .video-container .video-feed,
+body.video-fit-contain .video-container img.video-feed,
+body.video-fit-contain .video-container video.video-feed,
+body.video-fit-contain .video-container canvas.video-feed,
+body.video-fit-contain .playback-viewport img,
+body.video-fit-contain .cfg-live-preview-box img {
+  object-fit: contain !important;
 }
 
 .camera-card {

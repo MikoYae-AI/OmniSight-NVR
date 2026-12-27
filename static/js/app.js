@@ -45,7 +45,7 @@ function escapeHtml(str) {
 let localApiAvailable = false;
 let cameras = [];
 let vendorPresets = {};
-let currentLayout = "2x2";
+let currentLayout = "1x1";
 let activeFilter = "All";
 let activePtzCamId = null;
 let activePtzSession = { pan: 0.0, tilt: 0.0, zoom: 1.0 };
@@ -3012,7 +3012,7 @@ function loadLocalCameras() {
     localStorage.setItem("omnisight_cameras", JSON.stringify(cameras));
   }
 
-  const savedLayout = localStorage.getItem("omnisight_layout") || "2x2";
+  const savedLayout = localStorage.getItem("omnisight_layout") || "1x1";
   setLayout(savedLayout, false);
   
   const groups = ["All", ...new Set(cameras.map(c => c.group || "Default"))];
@@ -3053,7 +3053,7 @@ async function fetchCameras() {
     if (res.ok) {
       const data = await res.json();
       cameras = data.cameras || [];
-      currentLayout = data.layout || "2x2";
+      currentLayout = data.layout || "1x1";
       setLayout(currentLayout, false);
       renderGroupPills(data.groups || ["All"]);
       renderGrid();
@@ -7283,10 +7283,22 @@ function initVmsWorkspaces() {
   });
 
   // ── Live Control-Room Overseeing Strip & Right Rail ──────────────────────
-  document.getElementById("btnToggleVideoFit")?.addEventListener("click", (e) => {
-    const isContain = document.body.classList.toggle("video-fit-contain");
-    e.currentTarget.textContent = isContain ? "Fit Frame" : "Fill Window";
-    e.currentTarget.classList.toggle("active", !isContain);
+  function applyVideoFitMode(mode) {
+    const isContain = mode === "contain";
+    document.body.classList.toggle("video-fit-contain", isContain);
+    const fitBtn = document.getElementById("btnToggleVideoFit");
+    if (fitBtn) {
+      fitBtn.textContent = isContain ? "Fit Frame" : "Fill Window";
+      fitBtn.classList.toggle("active", !isContain);
+    }
+  }
+  const savedFitMode = localStorage.getItem("omnisight_video_fit") || "fill";
+  applyVideoFitMode(savedFitMode);
+
+  document.getElementById("btnToggleVideoFit")?.addEventListener("click", () => {
+    const nextMode = document.body.classList.contains("video-fit-contain") ? "fill" : "contain";
+    applyVideoFitMode(nextMode);
+    try { localStorage.setItem("omnisight_video_fit", nextMode); } catch (e) {}
   });
 
   document.getElementById("btnToggleOverseer")?.addEventListener("click", (e) => {
