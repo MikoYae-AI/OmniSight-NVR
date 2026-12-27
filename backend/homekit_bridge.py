@@ -163,11 +163,32 @@ class HomeKitBridgeManager:
         self.state_path = os.path.join(data_dir, "homekit_state.json")
         self.yaml_path = os.path.join(data_dir, "go2rtc_homekit.yaml")
         self.log_path = os.path.join(data_dir, "homekit_bridge.log")
+        self.remote_url = (os.environ.get("OMNISIGHT_HOMEKIT_REMOTE_URL") or "").strip().rstrip("/")
         self._lock = threading.RLock()
         self._proc: Optional[subprocess.Popen] = None
         self._last_error: str = ""
         self._started_at: float = 0.0
         self._state = self._load_state()
+
+    def _probe_remote_bridge(self) -> Optional[Dict[str, Any]]:
+        if not self.remote_url:
+            return None
+        import urllib.request
+        try:
+            with urllib.request.urlopen(f"{self.remote_url}/api/streams", timeout=2.0) as resp:
+                if resp.status == 200:
+                    streams = json.loads(resp.read().decode("utf-8"))
+                    cfg_text = ""
+                    try:
+                        with urllib.request.urlopen(f"{self.remote_url}/api/config", timeout=2.0) as cresp:
+                            if cresp.status == 200:
+                                cfg_text = cresp.read().decode("utf-8", errors="ignore")
+                    except Exception:
+                        pass
+                    return {"running": True, "streams": streams, "config_text": cfg_text}
+        except Exception as exc:
+            return {"running": False, "error": str(exc), "streams": {}, "config_text": ""}
+        return {"running": False, "streams": {}, "config_text": ""}
 
     def _load_state(self) -> Dict[str, Any]:
         default_state = {
@@ -326,9 +347,8 @@ class HomeKitBridgeManager:
             primary_rtsp = sources[0]
             snap_source = self._build_snapshot_source(cam)
             lines.append(f"  {stream_key}:")
-            # Produce Apple HomeKit-strict H.264 (Main/L4.0, 0 B-frames, 1s GOP) + Mono 16kHz Opus
-            # on-demand directly from RTSP so iOS AVFoundation decodes live video smoothly.
-            lines.append(f"    - {_yaml_quote(f'ffmpeg:{primary_rtsp}#video=h264#audio=opus')}")
+            # Zero-latency hardware passthrough (camera set to Baseline H.264 / 0 B-frames + G.711ulaw)
+            lines.append(f"    - {_yaml_quote(primary_rtsp)}")
             # Provide a fast JPEG/MJPEG snapshot source so Apple Home tiles refresh live every ~10s
             if snap_source:
                 lines.append(f"    - {_yaml_quote(snap_source)}")
@@ -384,6 +404,11 @@ class HomeKitBridgeManager:
 
     def start(self) -> Dict[str, Any]:
         with self._lock:
+            if self.remote_url:
+                # Hosted externally (e.g. Raspberry Pi 3 zero-latency HomeKit bridge) — do not launch duplicate local HAP
+                self._stop_proc_locked()
+                self._last_error = ""
+                return self.get_status()
             binary = find_go2rtc_binary()
             if not binary:
                 self._last_error = "go2rtc binary not installed. Install go2rtc to ~/.local/bin/go2rtc to run native Apple HomeKit HAP."
@@ -480,11 +505,17 @@ class HomeKitBridgeManager:
 
     def get_status(self) -> Dict[str, Any]:
         with self._lock:
+            remote_info = self._probe_remote_bridge() if self.remote_url else None
             binary = find_go2rtc_binary()
-            running = self.is_running()
+            running = bool(remote_info and remote_info.get("running")) if self.remote_url else self.is_running()
             existing_pairings = self._extract_existing_pairings()
             cameras = self.config_manager.get_all_cameras() if self.config_manager else []
             cam_entries: List[Dict[str, Any]] = []
+
+            remote_host = ""
+            if self.remote_url:
+                import urllib.parse
+                remote_host = urllib.parse.urlparse(self.remote_url).hostname or self.remote_url
 
             for cam in cameras:
                 meta = self._ensure_camera_meta(cam)
@@ -494,6 +525,9 @@ class HomeKitBridgeManager:
                 setup_uri = generate_setup_uri(pin, setup_id)
                 sources = self._build_camera_sources(cam)
                 pairings = existing_pairings.get(stream_key) or meta.get("pairings") or []
+                if remote_info and remote_info.get("config_text") and "pairings:" in remote_info["config_text"]:
+                    if not pairings and stream_key in remote_info["config_text"]:
+                        pairings = ["remote-paired"]
                 cam_entries.append({
                     "camera_id": cam["id"],
                     "name": str(cam.get("name") or cam["id"]).replace("(Live)", "").strip() or cam["id"],
@@ -512,13 +546,14 @@ class HomeKitBridgeManager:
                 })
 
             return {
-                "available": bool(binary),
-                "binary_path": binary or "",
+                "available": True if self.remote_url else bool(binary),
+                "binary_path": self.remote_url or (binary or ""),
+                "hosted_on": f"Raspberry Pi ({remote_host})" if self.remote_url else "Local Hub",
                 "enabled": bool(self._state.get("enabled")),
                 "running": running,
-                "lan_ip": _detect_lan_ip(),
+                "lan_ip": remote_host if self.remote_url else _detect_lan_ip(),
                 "rtsp_port": int(self._state.get("rtsp_port", 8554)),
-                "uptime_sec": round(time.time() - self._started_at, 1) if running and self._started_at else 0,
-                "last_error": self._last_error,
+                "uptime_sec": round(time.time() - self._started_at, 1) if (not self.remote_url and running and self._started_at) else 0,
+                "last_error": (remote_info.get("error", "") if (remote_info and not running) else self._last_error),
                 "cameras": cam_entries,
             }

@@ -1,0 +1,17 @@
+[Unit]
+Description=OmniSight Zero-Latency Apple HomeKit Bridge (go2rtc pure passthrough)
+After=network-online.target avahi-daemon.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/OmniSight-NVR/data
+ExecStart=/usr/local/bin/go2rtc -config /home/pi/OmniSight-NVR/data/go2rtc_homekit.yaml
+Restart=always
+RestartSec=3
+Nice=5
+MemoryMax=96M
+
+[Install]
+WantedBy=multi-user.target
