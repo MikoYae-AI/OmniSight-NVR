@@ -2239,7 +2239,12 @@ function initAccountGateAndTunnelSelector() {
 function initClock() {
   function update() {
     const now = new Date();
-    clockDisplay.textContent = now.toTimeString().split(" ")[0];
+    const hms = now.toTimeString().split(" ")[0];
+    if (clockDisplay) clockDisplay.textContent = hms;
+    const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")} ${hms}`;
+    document.querySelectorAll(".cam-live-clock").forEach((el) => {
+      el.textContent = stamp;
+    });
   }
   update();
   setInterval(update, 1000);
@@ -3202,7 +3207,19 @@ function renderGrid() {
         </div>
       </div>
       <div class="video-container" id="videoContainer-${safeId}" ondblclick="toggleFocus('${safeId}')">
+        <div class="video-live-osd-left">
+          <span class="video-live-osd-dot" aria-hidden="true"></span>
+          <span>${cam.is_simulated ? "SIM" : "LIVE"}</span>
+          <span class="cam-live-clock"></span>
+        </div>
         <div class="video-overlay-hud">${escapeHtml(cam.resolution || "1280x720")} · ${cam.fps || 30} FPS</div>
+        <div class="video-hover-dock" role="toolbar" aria-label="Quick camera controls">
+          <button type="button" class="dock-btn" onclick="captureSnapshot('${safeId}', '${safeName}')">Snapshot</button>
+          <button type="button" class="dock-btn" onclick="toggleCameraAudio('${safeId}')">Talk</button>
+          <button type="button" class="dock-btn" onclick="switchVmsView('playback', '${safeId}')">Playback</button>
+          <button type="button" class="dock-btn" onclick="switchVmsView('config', '${safeId}')">Configure</button>
+          <button type="button" class="dock-btn" onclick="toggleFocus('${safeId}')">Focus</button>
+        </div>
       </div>
       <div class="card-footer">
         <span class="card-footer-ip">${safeIp ? `${safeIp}` : "Stream"}</span>
@@ -3247,14 +3264,19 @@ function applyLiveCameraStatus(camId, live) {
 
 // Poll the NVR for real per-camera state without re-rendering the video grid.
 async function refreshLiveStatuses() {
-  if (!localApiAvailable) return;
+  if (!localApiAvailable) {
+    if (typeof updateOverseerTelemetry === "function") updateOverseerTelemetry(cameras);
+    return;
+  }
   try {
     const res = await authFetch("/api/cameras");
     if (!res.ok) return;
     const data = await res.json();
-    (data.cameras || []).forEach(cam => {
+    const list = data.cameras || [];
+    list.forEach(cam => {
       if (cam.live_status) applyLiveCameraStatus(cam.id, cam.live_status);
     });
+    if (typeof updateOverseerTelemetry === "function") updateOverseerTelemetry(list);
   } catch (err) {}
 }
 
@@ -7259,4 +7281,105 @@ function initVmsWorkspaces() {
     e.preventDefault();
     submitAppOnlyCamera(false);
   });
+
+  // ── Live Control-Room Overseeing Strip & Right Rail ──────────────────────
+  document.getElementById("btnToggleVideoFit")?.addEventListener("click", (e) => {
+    const isContain = document.body.classList.toggle("video-fit-contain");
+    e.currentTarget.textContent = isContain ? "Fit Frame" : "Fill Window";
+    e.currentTarget.classList.toggle("active", !isContain);
+  });
+
+  document.getElementById("btnToggleOverseer")?.addEventListener("click", (e) => {
+    const shell = document.getElementById("liveStageShell");
+    if (!shell) return;
+    const collapsed = shell.classList.toggle("rail-collapsed");
+    e.currentTarget.classList.toggle("active", !collapsed);
+  });
+
+  document.getElementById("btnOvSnapshotAll")?.addEventListener("click", async () => {
+    const liveCam = cameras.find((c) => !c.is_simulated) || cameras[0];
+    if (liveCam && typeof captureSnapshot === "function") {
+      await captureSnapshot(liveCam.id, liveCam.name);
+    }
+  });
+
+  document.getElementById("btnOvRefreshEvents")?.addEventListener("click", refreshOverseerEvents);
+  setTimeout(refreshOverseerEvents, 1800);
+}
+
+function updateOverseerTelemetry(camList) {
+  const list = Array.isArray(camList) && camList.length ? camList : cameras;
+  const realCams = list.filter((c) => !c.is_simulated);
+  const onlineReal = realCams.filter((c) => c.live_status?.online || c.live_status?.status === "streaming");
+  const countEl = document.getElementById("ovOnlineCount");
+  if (countEl) {
+    countEl.textContent = realCams.length
+      ? `${onlineReal.length} / ${realCams.length} Hardware`
+      : `${list.length} / ${list.length} Sim`;
+  }
+
+  const ages = onlineReal
+    .map((c) => Number(c.live_status?.last_frame_age))
+    .filter((n) => Number.isFinite(n) && n >= 0);
+  const ageEl = document.getElementById("ovFrameAge");
+  if (ageEl) {
+    ageEl.textContent = ages.length ? `${Math.min(...ages).toFixed(2)}s` : (localApiAvailable ? "SYNCING" : "LOCAL");
+  }
+
+  const healthList = document.getElementById("overseerHealthList");
+  if (!healthList) return;
+  const sorted = [...list].sort((a, b) => Number(Boolean(a.is_simulated)) - Number(Boolean(b.is_simulated)));
+  healthList.innerHTML = sorted.map((c) => {
+    const st = c.live_status || {};
+    const isLive = !c.is_simulated && (st.online || st.status === "streaming");
+    const pillClass = c.is_simulated ? "sim" : (isLive ? "live" : "warn");
+    const pillText = c.is_simulated ? "SIM" : (isLive ? "LIVE" : (st.status || "INIT").toUpperCase());
+    const meta = c.is_simulated
+      ? `${c.resolution || "1280x720"} · Canvas`
+      : `${c.ip || "Relay"} · ${Number.isFinite(st.last_frame_age) ? st.last_frame_age.toFixed(2) + "s" : "—"}`;
+    return `<div class="ov-cam-row" data-ov-cam="${escapeHtml(c.id)}">
+      <div><strong>${escapeHtml(c.name)}</strong><span>${escapeHtml(meta)}</span></div>
+      <span class="ov-status-pill ${pillClass}">${escapeHtml(pillText)}</span>
+    </div>`;
+  }).join("");
+
+  healthList.querySelectorAll("[data-ov-cam]").forEach((row) => {
+    row.addEventListener("click", () => {
+      const cid = row.dataset.ovCam;
+      if (cid) toggleFocus(cid);
+    });
+  });
+}
+
+async function refreshOverseerEvents() {
+  const feedEl = document.getElementById("overseerEventFeed");
+  const countEl = document.getElementById("ovEventsCount");
+  const primaryCam = cameras.find((c) => !c.is_simulated) || cameras[0];
+  if (!feedEl || !primaryCam || !localApiAvailable) return;
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const res = await authFetch(`/api/cameras/${encodeURIComponent(primaryCam.id)}/timeline?date=${today}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    const events = Array.isArray(data.events) ? data.events : (Array.isArray(data) ? data : []);
+    if (countEl) countEl.textContent = String(events.length);
+    if (!events.length) {
+      feedEl.innerHTML = `<div style="font-size:11px;color:#64748b;">No motion events yet today.</div>`;
+      return;
+    }
+    feedEl.innerHTML = events.slice(0, 8).map((ev) => {
+      const sec = Number(ev.start_sec ?? ev.start_time ?? 43200);
+      const lbl = ev.label || String(ev.type || "Event").toUpperCase();
+      return `<button type="button" class="pb-event-row" data-ov-sec="${sec}" data-ov-cid="${escapeHtml(primaryCam.id)}">
+        <span style="font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(lbl)}</span>
+        <span class="pb-event-time">${formatSecToHms(sec)}</span>
+      </button>`;
+    }).join("");
+    feedEl.querySelectorAll("[data-ov-sec]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        switchVmsView("playback", btn.dataset.ovCid);
+        setTimeout(() => renderPlaybackFrameAt(Number(btn.dataset.ovSec || 43200)), 300);
+      });
+    });
+  } catch (e) {}
 }

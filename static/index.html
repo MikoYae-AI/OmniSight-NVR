@@ -11,7 +11,7 @@
   <title>OmniSight NVR — Every angle, in view</title>
   <link rel="stylesheet" href="./static/css/style.css?v=5.0.0">
   <link rel="stylesheet" href="./static/css/refined.css?v=5.0.0">
-  <link rel="stylesheet" href="./static/css/vms.css?v=6.0.0">
+  <link rel="stylesheet" href="./static/css/vms.css?v=6.5.0">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js" defer></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js" defer></script>
@@ -391,12 +391,49 @@
       </div>
     </div>
 
-    <!-- Main Camera Grid Container -->
-    <main class="grid-viewport">
-      <div class="camera-grid grid-2x2" id="cameraGrid">
-        <!-- Camera cards dynamically inserted here -->
+    <!-- Real-Time Live Overseeing Strip -->
+    <div class="overseer-strip" id="overseerStrip">
+      <div class="overseer-metrics">
+        <span class="ov-chip"><span class="ov-rec-dot" aria-hidden="true"></span> <strong id="ovRecStatus">REC 24/7</strong></span>
+        <span class="ov-chip">LIVE: <strong id="ovOnlineCount">0 / 0</strong></span>
+        <span class="ov-chip">FRESHNESS: <strong id="ovFrameAge">—</strong></span>
+        <span class="ov-chip">EVENTS TODAY: <strong id="ovEventsCount">0</strong></span>
       </div>
-    </main>
+      <div class="overseer-actions">
+        <button type="button" class="btn-ov-pill active" id="btnToggleVideoFit" title="Toggle Edge-to-Edge Fill vs Fit">Fill Window</button>
+        <button type="button" class="btn-ov-pill" id="btnOvSnapshotAll" title="Capture Snapshot from Live Camera">Snapshot</button>
+        <button type="button" class="btn-ov-pill active" id="btnToggleOverseer" title="Toggle Live Overseeing Rail">Overseer</button>
+      </div>
+    </div>
+
+    <!-- Full-Bleed Live Camera Stage + Collapsible Live Overseer Rail -->
+    <div class="live-stage-shell" id="liveStageShell">
+      <main class="grid-viewport">
+        <div class="camera-grid grid-1x1" id="cameraGrid">
+          <!-- Camera cards dynamically inserted here -->
+        </div>
+      </main>
+
+      <aside class="overseer-rail" id="overseerRail" aria-label="Live Overseeing Telemetry">
+        <div class="overseer-section">
+          <div class="overseer-section-title">
+            <span>Camera Telemetry</span>
+            <span id="ovHealthBadge" style="color:#4ade80;">LIVE</span>
+          </div>
+          <div class="overseer-health-list" id="overseerHealthList"></div>
+        </div>
+
+        <div class="overseer-section">
+          <div class="overseer-section-title">
+            <span>Live Activity &amp; Motion</span>
+            <button type="button" class="btn-text" id="btnOvRefreshEvents" style="font-size:10px;">Refresh</button>
+          </div>
+          <div class="overseer-event-feed" id="overseerEventFeed">
+            <div style="font-size:11px;color:#64748b;">Monitoring live feeds for motion &amp; recordings...</div>
+          </div>
+        </div>
+      </aside>
+    </div>
 
     <!-- Footer Telemetry (Desktop Only) -->
       </section>
@@ -2248,6 +2285,6 @@
       }
     })();
   </script>
-  <script src="./static/js/app.js?v=6.0.0"></script>
+  <script src="./static/js/app.js?v=6.5.0"></script>
 </body>
 </html>
