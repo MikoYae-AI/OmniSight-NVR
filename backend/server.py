@@ -1240,8 +1240,8 @@ class OmniSightHandler(BaseHTTPRequestHandler):
                     port=port,
                     username=username,
                     password=password,
-                    vendor=profile["vendor"],
-                    stream_url=main_url,
+                    vendor_hint=profile["vendor"],
+                    channel=1,
                 ) if ip else {"status": "bridge", "recommended_mode": "Bridge URL"}
                 self.send_json({
                     "status": "ok",
