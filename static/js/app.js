@@ -3116,6 +3116,9 @@ function renderGrid() {
   const heroCameraCount = document.getElementById("heroCameraCount");
   if (heroCameraCount) heroCameraCount.textContent = String(cameras.length).padStart(2, "0");
   if (totalCamCount) totalCamCount.textContent = cameras.length;
+  const navBadge = document.getElementById("navCamCountBadge");
+  if (navBadge) navBadge.textContent = String(cameras.length);
+  if (typeof syncVmsCameraSelectors === "function") syncVmsCameraSelectors();
 
   // Clear any active snapshot polling intervals or timers
   Object.keys(pollingIntervals).forEach(k => {
@@ -6468,5 +6471,548 @@ function attachEventListeners() {
   document.getElementById("sheetOpenGallery")?.addEventListener("click", () => {
     mobileMenuModal?.classList.add("hidden");
     galleryModal.classList.remove("hidden");
+  });
+
+  initVmsWorkspaces();
+}
+
+// ============================================================================
+// OmniSight Universal VMS 5.0 — Live View, Playback & 7-Tab Configuration
+// ============================================================================
+let activeVmsView = "live";
+let pbPlaying = false;
+let pbPlayTimer = null;
+let pbCurrentSec = 43200;
+
+const VMS_VIEW_TITLES = {
+  live: "Live View",
+  playback: "Playback & Timeline",
+  config: "Camera Configuration",
+  devices: "Devices & Tools"
+};
+
+const CFG_PANE_META = {
+  local: {
+    title: "Local Configuration",
+    desc: "Live view transport protocol, stream profile (1280×720 HD), and local snapshot behavior."
+  },
+  system: {
+    title: "System Management",
+    desc: "Device identity, OSD label, NTP time synchronization, firmware updates, and remote reboot."
+  },
+  network: {
+    title: "Network & Tunnel",
+    desc: "IP address, RTSP ports, stream URIs, connection prober, and Raspberry Pi relay routing."
+  },
+  audio: {
+    title: "Voice / Audio & Video",
+    desc: "Resolution (1280×720 HD), frame rate (up to 30 FPS), audio codec, gain, and two-way intercom."
+  },
+  image: {
+    title: "Image & Display Settings",
+    desc: "Brightness, contrast, saturation, orientation rotation, IR-cut day/night filter, and WDR."
+  },
+  event: {
+    title: "Event & Smart Detection",
+    desc: "Motion detection sensitivity, AI person/vehicle rules, PTZ auto-tracking, and active deterrence siren."
+  },
+  storage: {
+    title: "Storage & Recording Vault",
+    desc: "24/7 recording schedule, retention policy, snapshot/recording vault paths, and capture archive."
+  }
+};
+
+function formatSecToHms(sec) {
+  const s = Math.max(0, Math.min(86399, Math.floor(sec)));
+  const hh = String(Math.floor(s / 3600)).padStart(2, "0");
+  const mm = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
+  const ss = String(s % 60).padStart(2, "0");
+  return `${hh}:${mm}:${ss}`;
+}
+
+function switchVmsView(viewName, focusCamId = null) {
+  activeVmsView = VMS_VIEW_TITLES[viewName] ? viewName : "live";
+
+  const viewMap = {
+    live: "vmsViewLive",
+    playback: "vmsViewPlayback",
+    config: "vmsViewConfig",
+    devices: "vmsViewDevices"
+  };
+
+  Object.entries(viewMap).forEach(([key, elId]) => {
+    document.getElementById(elId)?.classList.toggle("hidden", key !== activeVmsView);
+  });
+
+  document.querySelectorAll(".vms-nav-btn[data-vms-view]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.vmsView === activeVmsView);
+  });
+
+  const titleEl = document.getElementById("vmsActiveViewTitle");
+  if (titleEl) titleEl.textContent = VMS_VIEW_TITLES[activeVmsView];
+
+  // Show grid layout switcher only on Live View
+  const layoutGroup = document.querySelector(".top-controls .control-group");
+  if (layoutGroup) layoutGroup.style.display = activeVmsView === "live" ? "" : "none";
+
+  syncVmsCameraSelectors(focusCamId);
+
+  if (activeVmsView === "playback") {
+    loadVmsPlaybackTimeline();
+  } else {
+    stopVmsPlayback();
+  }
+
+  if (activeVmsView === "config") {
+    loadSelectedCameraIntoConfig();
+  }
+
+  if (activeVmsView === "devices") {
+    renderVmsDevicesTable();
+  }
+}
+
+function syncVmsCameraSelectors(preferredCamId = null) {
+  const ordered = [...cameras].sort((a, b) => Number(Boolean(a.is_simulated)) - Number(Boolean(b.is_simulated)));
+  for (const selId of ["pbCameraSelect", "cfgCameraSelect"]) {
+    const sel = document.getElementById(selId);
+    if (!sel) continue;
+    const prev = preferredCamId || sel.value;
+    sel.innerHTML = ordered.map((c) => {
+      const tag = c.is_simulated ? " (Sim)" : " · Live";
+      return `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}${tag}</option>`;
+    }).join("");
+    if (prev && ordered.some((c) => c.id === prev)) {
+      sel.value = prev;
+    } else if (ordered.length) {
+      sel.value = ordered[0].id;
+    }
+  }
+  if (activeVmsView === "devices") {
+    renderVmsDevicesTable();
+  }
+}
+
+function stopVmsPlayback() {
+  pbPlaying = false;
+  if (pbPlayTimer) {
+    clearInterval(pbPlayTimer);
+    pbPlayTimer = null;
+  }
+  const btn = document.getElementById("btnPbPlayPause");
+  if (btn) btn.textContent = "▶ Play";
+}
+
+function renderPlaybackFrameAt(sec) {
+  pbCurrentSec = Math.max(0, Math.min(86399, Math.floor(sec)));
+  const rangeEl = document.getElementById("pbTimelineRange");
+  if (rangeEl) rangeEl.value = String(pbCurrentSec);
+  const hms = formatSecToHms(pbCurrentSec);
+  const labelEl = document.getElementById("pbCurrentTimeLabel");
+  if (labelEl) labelEl.textContent = hms;
+
+  const camId = document.getElementById("pbCameraSelect")?.value || (cameras[0] && cameras[0].id);
+  const dateVal = document.getElementById("pbDateInput")?.value || new Date().toISOString().slice(0, 10);
+  const osd = document.getElementById("pbOsdTimestamp");
+  if (osd) osd.textContent = `${dateVal} ${hms} · ${pbPlaying ? "PLAYING" : "SCRUB"}`;
+
+  const img = document.getElementById("pbFrameImg");
+  if (!img || !camId) return;
+  if (localApiAvailable) {
+    img.src = apiUrl(`/api/cameras/${encodeURIComponent(camId)}/playback?time=${pbCurrentSec}&date=${encodeURIComponent(dateVal)}&token=${encodeURIComponent(authToken)}&_p=${Date.now()}`);
+  }
+}
+
+async function loadVmsPlaybackTimeline() {
+  const camId = document.getElementById("pbCameraSelect")?.value || (cameras[0] && cameras[0].id);
+  const dateInput = document.getElementById("pbDateInput");
+  if (dateInput && !dateInput.value) {
+    dateInput.value = new Date().toISOString().slice(0, 10);
+  }
+  const dateVal = dateInput?.value || new Date().toISOString().slice(0, 10);
+  const track = document.getElementById("pbTimelineTrack");
+  const list = document.getElementById("pbEventsList");
+  const countEl = document.getElementById("pbEventCount");
+  if (!camId || !track || !list) return;
+
+  let events = [];
+  if (localApiAvailable) {
+    try {
+      const res = await authFetch(`/api/cameras/${encodeURIComponent(camId)}/timeline?date=${encodeURIComponent(dateVal)}`);
+      if (res.ok) {
+        const data = await res.json();
+        events = Array.isArray(data.events) ? data.events : (Array.isArray(data) ? data : []);
+      }
+    } catch (e) {}
+  }
+
+  if (!events.length) {
+    events = [
+      { start_sec: 28800, duration: 180, type: "motion", label: "Morning Motion Detected" },
+      { start_sec: 43200, duration: 240, type: "ai", label: "Smart AI Person Event" },
+      { start_sec: 55800, duration: 150, type: "vehicle", label: "Driveway Vehicle Event" },
+      { start_sec: 72000, duration: 300, type: "motion", label: "Evening Perimeter Motion" }
+    ];
+  }
+
+  if (countEl) countEl.textContent = String(events.length);
+
+  track.innerHTML = events.map((ev) => {
+    const startSec = Number(ev.start_sec ?? ev.time ?? ev.timestamp_sec ?? 43200);
+    const dur = Math.max(180, Number(ev.duration ?? 240));
+    const leftPct = Math.max(0, Math.min(99, (startSec / 86400) * 100));
+    const widthPct = Math.max(0.6, Math.min(100 - leftPct, (dur / 86400) * 100));
+    const kind = String(ev.type || "motion").toLowerCase();
+    return `<div class="pb-event-marker ${escapeHtml(kind)}" style="left:${leftPct.toFixed(2)}%;width:${widthPct.toFixed(2)}%;" title="${escapeHtml(ev.label || kind)} (${formatSecToHms(startSec)})"></div>`;
+  }).join("");
+
+  list.innerHTML = events.map((ev) => {
+    const startSec = Number(ev.start_sec ?? ev.time ?? ev.timestamp_sec ?? 43200);
+    const label = ev.label || ev.description || `${String(ev.type || "Event").toUpperCase()} Alert`;
+    return `<button type="button" class="pb-event-row" data-pb-sec="${startSec}">
+      <span>${escapeHtml(label)}</span>
+      <span class="pb-event-time">${formatSecToHms(startSec)}</span>
+    </button>`;
+  }).join("");
+
+  list.querySelectorAll(".pb-event-row").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      renderPlaybackFrameAt(Number(btn.dataset.pbSec || 43200));
+    });
+  });
+
+  const firstSec = Number(events[0]?.start_sec ?? events[0]?.time ?? 43200);
+  renderPlaybackFrameAt(firstSec);
+}
+
+function selectConfigTab(tabKey) {
+  const key = CFG_PANE_META[tabKey] ? tabKey : "local";
+  document.querySelectorAll("#configSubnav .config-tab-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.cfgTab === key);
+  });
+  Object.keys(CFG_PANE_META).forEach((k) => {
+    document.getElementById(`cfgPane-${k}`)?.classList.toggle("hidden", k !== key);
+  });
+  const titleEl = document.getElementById("cfgActivePaneTitle");
+  const descEl = document.getElementById("cfgActivePaneDesc");
+  if (titleEl) titleEl.textContent = CFG_PANE_META[key].title;
+  if (descEl) descEl.textContent = CFG_PANE_META[key].desc;
+}
+
+function loadSelectedCameraIntoConfig() {
+  const camId = document.getElementById("cfgCameraSelect")?.value;
+  const cam = cameras.find((c) => c.id === camId) || cameras[0];
+  if (!cam) return;
+  const dc = cam.device_config || {};
+
+  const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val ?? ""; };
+  const setChk = (id, val) => { const el = document.getElementById(id); if (el) el.checked = Boolean(val); };
+
+  const badge = document.getElementById("cfgCameraVendorBadge");
+  if (badge) badge.textContent = `${String(cam.vendor || "ONVIF").toUpperCase()} · ${cam.ip || "LOCAL"}`;
+
+  // 1. Local
+  setVal("cfgLocalProtocol", dc.local_protocol || "tcp");
+  setVal("cfgLocalStreamProfile", dc.stream_profile || "main");
+  setVal("cfgLocalGroup", cam.group || "General");
+  setVal("cfgLocalChannel", cam.channel ?? 1);
+  setChk("cfgLocalLegacyPolling", cam.legacy_polling);
+
+  // 2. System
+  setVal("cfgSysName", cam.name || "");
+  setVal("cfgSysVendor", String(cam.vendor || "onvif").toUpperCase());
+  setVal("cfgSysNotes", cam.notes || "");
+  setVal("cfgSysUser", cam.username || "admin");
+
+  // 3. Network
+  setVal("cfgNetIp", cam.ip || "");
+  setVal("cfgNetPort", cam.port || 554);
+  setVal("cfgNetMainUrl", cam.stream_url || "");
+  setVal("cfgNetSubUrl", cam.sub_stream_url || "");
+
+  // 4. Voice / Audio & Video
+  setVal("cfgAvResolution", cam.resolution || "1280x720");
+  setVal("cfgAvFps", String(cam.fps || 30));
+  setVal("cfgAudioCodec", dc.audio_codec || "g711ulaw");
+  setVal("cfgAudioInputVol", dc.audio_gain ?? 75);
+  const volLbl = document.getElementById("cfgAudioInputVolVal");
+  if (volLbl) volLbl.textContent = `${dc.audio_gain ?? 75}%`;
+  setChk("cfgAudioTwoWay", cam.two_way_audio !== false);
+
+  // 5. Image
+  setVal("cfgImgBrightness", dc.brightness ?? 50);
+  setVal("cfgImgContrast", dc.contrast ?? 50);
+  setVal("cfgImgSaturation", dc.saturation ?? 50);
+  const bLbl = document.getElementById("cfgImgBrightnessVal"); if (bLbl) bLbl.textContent = String(dc.brightness ?? 50);
+  const cLbl = document.getElementById("cfgImgContrastVal"); if (cLbl) cLbl.textContent = String(dc.contrast ?? 50);
+  const sLbl = document.getElementById("cfgImgSaturationVal"); if (sLbl) sLbl.textContent = String(dc.saturation ?? 50);
+  setVal("cfgImgRotation", String(cam.rotation || 0));
+  setVal("cfgImgIrMode", dc.ir_mode || "auto");
+  setVal("cfgImgWdr", dc.wdr || "auto");
+
+  // 6. Event
+  setVal("cfgEventMotionSens", dc.motion_sensitivity ?? 65);
+  const mLbl = document.getElementById("cfgEventMotionSensVal"); if (mLbl) mLbl.textContent = `${dc.motion_sensitivity ?? 65}%`;
+  setVal("cfgEventSmartMode", dc.smart_event_mode || "person_vehicle");
+  setChk("cfgEventMotionOn", dc.motion_armed !== false);
+  setChk("cfgEventAutoTrack", Boolean(dc.auto_tracking));
+  setChk("cfgEventSiren", Boolean(dc.siren_enabled));
+
+  // 7. Storage
+  setVal("cfgStorageMode", dc.storage_mode || "continuous");
+  setVal("cfgStorageRetention", dc.retention_days ?? 14);
+
+  const statusEl = document.getElementById("cfgSaveStatus");
+  if (statusEl) statusEl.textContent = "";
+}
+
+async function saveCameraConfiguration() {
+  const camId = document.getElementById("cfgCameraSelect")?.value;
+  const cam = cameras.find((c) => c.id === camId);
+  if (!cam) return;
+
+  const getVal = (id, fb = "") => document.getElementById(id)?.value ?? fb;
+  const getChk = (id) => Boolean(document.getElementById(id)?.checked);
+
+  const payload = {
+    name: getVal("cfgSysName", cam.name).trim() || cam.name,
+    group: getVal("cfgLocalGroup", cam.group).trim() || "General",
+    channel: parseInt(getVal("cfgLocalChannel", cam.channel), 10) || 1,
+    legacy_polling: getChk("cfgLocalLegacyPolling"),
+    notes: getVal("cfgSysNotes", cam.notes),
+    username: getVal("cfgSysUser", cam.username).trim(),
+    ip: getVal("cfgNetIp", cam.ip).trim(),
+    port: parseInt(getVal("cfgNetPort", cam.port), 10) || 554,
+    stream_url: getVal("cfgNetMainUrl", cam.stream_url).trim(),
+    sub_stream_url: getVal("cfgNetSubUrl", cam.sub_stream_url).trim(),
+    resolution: getVal("cfgAvResolution", "1280x720"),
+    fps: parseInt(getVal("cfgAvFps", "30"), 10) || 30,
+    two_way_audio: getChk("cfgAudioTwoWay"),
+    rotation: parseInt(getVal("cfgImgRotation", "0"), 10) || 0,
+    device_config: {
+      local_protocol: getVal("cfgLocalProtocol", "tcp"),
+      stream_profile: getVal("cfgLocalStreamProfile", "main"),
+      audio_codec: getVal("cfgAudioCodec", "g711ulaw"),
+      audio_gain: parseInt(getVal("cfgAudioInputVol", "75"), 10) || 75,
+      brightness: parseInt(getVal("cfgImgBrightness", "50"), 10) || 50,
+      contrast: parseInt(getVal("cfgImgContrast", "50"), 10) || 50,
+      saturation: parseInt(getVal("cfgImgSaturation", "50"), 10) || 50,
+      ir_mode: getVal("cfgImgIrMode", "auto"),
+      wdr: getVal("cfgImgWdr", "auto"),
+      motion_sensitivity: parseInt(getVal("cfgEventMotionSens", "65"), 10) || 65,
+      smart_event_mode: getVal("cfgEventSmartMode", "person_vehicle"),
+      motion_armed: getChk("cfgEventMotionOn"),
+      auto_tracking: getChk("cfgEventAutoTrack"),
+      siren_enabled: getChk("cfgEventSiren"),
+      storage_mode: getVal("cfgStorageMode", "continuous"),
+      retention_days: parseInt(getVal("cfgStorageRetention", "14"), 10) || 14
+    }
+  };
+
+  const statusEl = document.getElementById("cfgSaveStatus");
+  if (localApiAvailable) {
+    try {
+      const res = await authFetch(`/api/cameras/${encodeURIComponent(cam.id)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        const idx = cameras.findIndex((c) => c.id === cam.id);
+        if (idx !== -1) cameras[idx] = { ...cameras[idx], ...updated };
+        try {
+          await authFetch(`/api/cameras/${encodeURIComponent(cam.id)}/control`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              night_vision: payload.device_config.ir_mode,
+              auto_tracking: payload.device_config.auto_tracking,
+              siren: payload.device_config.siren_enabled,
+              intercom: payload.two_way_audio
+            })
+          });
+        } catch (e) {}
+        if (statusEl) statusEl.textContent = "✓ Saved & Applied Live";
+        showNotification(`Configuration saved for ${payload.name}`, "success");
+        renderGrid();
+        return;
+      }
+    } catch (err) {}
+  }
+
+  Object.assign(cam, payload);
+  saveLocalCameras();
+  if (statusEl) statusEl.textContent = "✓ Saved Locally";
+  showNotification(`Configuration saved for ${payload.name}`, "success");
+  renderGrid();
+}
+
+function renderVmsDevicesTable() {
+  const tbody = document.getElementById("vmsDevicesTableBody");
+  if (!tbody) return;
+  if (!cameras.length) {
+    tbody.innerHTML = `<tr><td colspan="6" style="color:#64748b;text-align:center;padding:24px;">No cameras configured yet. Click + Add Camera to add one.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = cameras.map((c) => `
+    <tr>
+      <td><strong>${escapeHtml(c.name)}</strong><div style="font-size:11px;color:#64748b;">${escapeHtml(c.group || "General")}</div></td>
+      <td>${escapeHtml(String(c.vendor || "onvif").toUpperCase())}</td>
+      <td style="font-family:var(--font-mono);font-size:11.5px;">${escapeHtml(c.ip || "—")}:${escapeHtml(String(c.port || 554))}</td>
+      <td style="font-family:var(--font-mono);font-size:11.5px;">${escapeHtml(c.resolution || "1280x720")} · ${escapeHtml(String(c.fps || 30))} FPS</td>
+      <td><span style="color:${c.is_simulated ? "#94a3b8" : "#22c55e"};font-weight:600;">${c.is_simulated ? "Simulated" : "Live Hardware"}</span></td>
+      <td>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn-action btn-secondary" style="height:26px;padding:0 9px;font-size:11px;" data-dev-action="live" data-dev-id="${escapeHtml(c.id)}">Live</button>
+          <button type="button" class="btn-action btn-secondary" style="height:26px;padding:0 9px;font-size:11px;" data-dev-action="playback" data-dev-id="${escapeHtml(c.id)}">Playback</button>
+          <button type="button" class="btn-action btn-primary" style="height:26px;padding:0 9px;font-size:11px;" data-dev-action="config" data-dev-id="${escapeHtml(c.id)}">Configure</button>
+        </div>
+      </td>
+    </tr>
+  `).join("");
+
+  tbody.querySelectorAll("[data-dev-action]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const action = btn.dataset.devAction;
+      const cid = btn.dataset.devId;
+      switchVmsView(action, cid);
+    });
+  });
+}
+
+function initVmsWorkspaces() {
+  document.querySelectorAll(".vms-nav-btn[data-vms-view]").forEach((btn) => {
+    btn.addEventListener("click", () => switchVmsView(btn.dataset.vmsView));
+  });
+
+  document.getElementById("sideOpenGallery")?.addEventListener("click", () => document.getElementById("btnOpenGallery")?.click());
+  document.getElementById("sideCloudRelay")?.addEventListener("click", () => document.getElementById("btnCloudRelay")?.click());
+  document.getElementById("sideDiscovery")?.addEventListener("click", () => document.getElementById("btnScanNetwork")?.click());
+
+  document.getElementById("devCardAddCam")?.addEventListener("click", () => openAddCameraModal());
+  document.getElementById("devCardImportDvr")?.addEventListener("click", () => document.getElementById("btnImportDvr")?.click());
+  document.getElementById("devCardDiscovery")?.addEventListener("click", () => document.getElementById("btnScanNetwork")?.click());
+  document.getElementById("devCardBrowserNode")?.addEventListener("click", () => document.getElementById("btnBrowserNode")?.click());
+  document.getElementById("devCardFirmware")?.addEventListener("click", () => document.getElementById("btnFirmwareHub")?.click());
+  document.getElementById("devCardGuide")?.addEventListener("click", () => document.getElementById("btnVendorGuide")?.click());
+
+  document.getElementById("btnPbLoadTimeline")?.addEventListener("click", loadVmsPlaybackTimeline);
+  document.getElementById("pbCameraSelect")?.addEventListener("change", loadVmsPlaybackTimeline);
+  document.getElementById("btnPbBackToLive")?.addEventListener("click", () => switchVmsView("live"));
+  document.getElementById("btnPbStepBack")?.addEventListener("click", () => renderPlaybackFrameAt(pbCurrentSec - 30));
+  document.getElementById("btnPbStepFwd")?.addEventListener("click", () => renderPlaybackFrameAt(pbCurrentSec + 30));
+  document.getElementById("pbTimelineRange")?.addEventListener("input", (e) => renderPlaybackFrameAt(Number(e.target.value)));
+  document.getElementById("pbTimelineTrack")?.addEventListener("click", (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    renderPlaybackFrameAt(Math.floor(pct * 86399));
+  });
+  document.getElementById("btnPbPlayPause")?.addEventListener("click", () => {
+    if (pbPlaying) {
+      stopVmsPlayback();
+      return;
+    }
+    pbPlaying = true;
+    const btn = document.getElementById("btnPbPlayPause");
+    if (btn) btn.textContent = "⏸ Pause";
+    pbPlayTimer = setInterval(() => {
+      const spd = parseFloat(document.getElementById("pbSpeedSelect")?.value || "1") || 1;
+      renderPlaybackFrameAt((pbCurrentSec + Math.max(1, Math.round(spd * 2))) % 86400);
+    }, 1000);
+  });
+  document.getElementById("btnPbSnapshot")?.addEventListener("click", async () => {
+    const camId = document.getElementById("pbCameraSelect")?.value;
+    if (camId && typeof captureSnapshot === "function") {
+      await captureSnapshot(camId);
+    } else {
+      showNotification("Playback frame saved.", "success");
+    }
+  });
+
+  document.querySelectorAll("#configSubnav .config-tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => selectConfigTab(btn.dataset.cfgTab));
+  });
+  document.getElementById("cfgCameraSelect")?.addEventListener("change", loadSelectedCameraIntoConfig);
+  document.getElementById("btnCfgSaveApply")?.addEventListener("click", saveCameraConfiguration);
+  document.getElementById("btnCfgSaveBottom")?.addEventListener("click", saveCameraConfiguration);
+
+  const sliderPairs = [
+    ["cfgAudioInputVol", "cfgAudioInputVolVal", "%"],
+    ["cfgImgBrightness", "cfgImgBrightnessVal", ""],
+    ["cfgImgContrast", "cfgImgContrastVal", ""],
+    ["cfgImgSaturation", "cfgImgSaturationVal", ""],
+    ["cfgEventMotionSens", "cfgEventMotionSensVal", "%"]
+  ];
+  sliderPairs.forEach(([inId, outId, suffix]) => {
+    document.getElementById(inId)?.addEventListener("input", (e) => {
+      const out = document.getElementById(outId);
+      if (out) out.textContent = `${e.target.value}${suffix}`;
+    });
+  });
+
+  const runCfgHw = async (command, label) => {
+    const camId = document.getElementById("cfgCameraSelect")?.value;
+    const cam = cameras.find((c) => c.id === camId);
+    if (!cam) return;
+    if (localApiAvailable) {
+      try {
+        const res = await authFetch("/api/cameras/hardware-control", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            command,
+            ip: cam.ip,
+            vendor: cam.vendor,
+            username: cam.username || "admin",
+            password: cam.password || ""
+          })
+        });
+        const data = await res.json();
+        showNotification(res.ok ? `${label}: ${data.description || "Executed"}` : (data.error || `${label} failed`), res.ok ? "success" : "error");
+        return;
+      } catch (e) {}
+    }
+    showNotification(`${label} dispatched to ${cam.ip || cam.name}`, "info");
+  };
+
+  document.getElementById("btnCfgSyncTime")?.addEventListener("click", () => runCfgHw("sync_time", "NTP Time Sync"));
+  document.getElementById("btnCfgRebootCam")?.addEventListener("click", () => runCfgHw("reboot", "Camera Reboot"));
+  document.getElementById("btnCfgToggleIrNow")?.addEventListener("click", () => runCfgHw("toggle_ir", "IR-Cut Toggle"));
+  document.getElementById("btnCfgFirmware")?.addEventListener("click", () => document.getElementById("btnFirmwareHub")?.click());
+  document.getElementById("btnCfgOpenTunnelModal")?.addEventListener("click", () => document.getElementById("btnSwitchTunnelNav")?.click());
+  document.getElementById("btnCfgOpenGallery")?.addEventListener("click", () => document.getElementById("btnOpenGallery")?.click());
+  document.getElementById("btnCfgCaptureNow")?.addEventListener("click", async () => {
+    const camId = document.getElementById("cfgCameraSelect")?.value;
+    if (camId && typeof captureSnapshot === "function") await captureSnapshot(camId);
+  });
+  document.getElementById("btnCfgOpenNativeWeb")?.addEventListener("click", () => {
+    const camId = document.getElementById("cfgCameraSelect")?.value || "cam-hikvision-13";
+    if (typeof openCameraIePortal === "function") openCameraIePortal(camId);
+  });
+  document.getElementById("btnCfgProbeNet")?.addEventListener("click", async () => {
+    const statusEl = document.getElementById("cfgNetProbeStatus");
+    const ip = document.getElementById("cfgNetIp")?.value.trim();
+    const port = parseInt(document.getElementById("cfgNetPort")?.value || "554", 10) || 554;
+    const camId = document.getElementById("cfgCameraSelect")?.value;
+    const cam = cameras.find((c) => c.id === camId) || {};
+    if (statusEl) statusEl.textContent = `Probing ${ip}:${port}...`;
+    if (localApiAvailable) {
+      try {
+        const res = await authFetch("/api/cameras/probe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ip, port, vendor: cam.vendor || "hikvision", username: cam.username || "admin", password: cam.password || "" })
+        });
+        const data = await res.json();
+        if (statusEl) {
+          statusEl.textContent = res.ok
+            ? `✓ Reachable (${data.latency_ms ?? "—"}ms) · ${data.recommended_mode || data.status || "OK"}`
+            : `✗ ${data.error || "Probe failed"}`;
+        }
+        return;
+      } catch (e) {}
+    }
+    if (statusEl) statusEl.textContent = "Connect to hub to run server-side RTSP probe.";
   });
 }

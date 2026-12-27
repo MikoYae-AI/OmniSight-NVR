@@ -9,8 +9,9 @@
   <meta name="theme-color" content="#000000">
   <meta name="description" content="OmniSight is a local-first surveillance dashboard for bringing IP cameras and DVRs into one clear, private view.">
   <title>OmniSight NVR — Every angle, in view</title>
-  <link rel="stylesheet" href="./static/css/style.css?v=4.0.0">
-  <link rel="stylesheet" href="./static/css/refined.css?v=4.0.0">
+  <link rel="stylesheet" href="./static/css/style.css?v=5.0.0">
+  <link rel="stylesheet" href="./static/css/refined.css?v=5.0.0">
+  <link rel="stylesheet" href="./static/css/vms.css?v=5.0.0">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js" defer></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js" defer></script>
@@ -143,6 +144,71 @@
   </div>
 
   <div class="app-container">
+    <!-- UNIVERSAL VMS LEFT NAVIGATION RAIL -->
+    <aside class="vms-sidebar" aria-label="Primary Navigation">
+      <div>
+        <div class="vms-brand">
+          <div class="vms-brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 36 36">
+              <path d="M12 6H7a1 1 0 0 0-1 1v5M24 6h5a1 1 0 0 1 1 1v5M30 24v5a1 1 0 0 1-1 1h-5M12 30H7a1 1 0 0 1-1-1v-5" />
+              <circle cx="18" cy="18" r="5.5" />
+            </svg>
+          </div>
+          <div class="vms-brand-meta">
+            <strong>OmniSight VMS</strong>
+            <span>Universal Surveillance</span>
+          </div>
+        </div>
+
+        <nav class="vms-nav-group" aria-label="Workspaces">
+          <span class="vms-nav-label">Workspace</span>
+          <button type="button" class="vms-nav-btn active" id="navViewLive" data-vms-view="live">
+            <svg class="ui-svg" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>
+            <span>Live View</span>
+            <span class="vms-nav-badge" id="navCamCountBadge">0</span>
+          </button>
+          <button type="button" class="vms-nav-btn" id="navViewPlayback" data-vms-view="playback">
+            <svg class="ui-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+            <span>Playback</span>
+          </button>
+          <button type="button" class="vms-nav-btn" id="navViewConfig" data-vms-view="config">
+            <svg class="ui-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span>Configuration</span>
+          </button>
+          <button type="button" class="vms-nav-btn" id="navViewDevices" data-vms-view="devices">
+            <svg class="ui-svg" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="7" rx="2"/><rect x="2" y="13" width="20" height="7" rx="2"/><circle cx="6.5" cy="7.5" r="1"/><circle cx="6.5" cy="16.5" r="1"/></svg>
+            <span>Devices &amp; Tools</span>
+          </button>
+        </nav>
+
+        <div class="vms-nav-group">
+          <span class="vms-nav-label">Quick Access</span>
+          <button type="button" class="vms-nav-btn" id="sideOpenGallery">
+            <svg class="ui-svg" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10.5" r="1.5"/><path d="M21 15l-5-5L5 19"/></svg>
+            <span>Snapshots</span>
+          </button>
+          <button type="button" class="vms-nav-btn" id="sideCloudRelay">
+            <svg class="ui-svg" viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/></svg>
+            <span>Tunnel &amp; QR</span>
+          </button>
+          <button type="button" class="vms-nav-btn" id="sideDiscovery">
+            <svg class="ui-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 12l5-3"/><circle cx="12" cy="12" r="2"/></svg>
+            <span>LAN Discovery</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="vms-sidebar-footer">
+        <div class="vms-account-card">
+          <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b;font-weight:700;">Stream Resolution</div>
+          <div style="font-size:12px;font-weight:600;color:#e2e8f0;font-family:var(--font-mono);">1280 × 720 HD · 30 FPS</div>
+          <div style="font-size:11px;color:#94a3b8;" id="vmsSidebarRelayNote">Pi Tunnel Relay Ready</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- RIGHT WORKSPACE COLUMN -->
+    <div class="vms-main-column">
     <!-- Navigation / Top Bar (OmniSight Pro 4.0 — Single-Row Minimal) -->
     <header class="top-nav">
       <div class="brand-section">
@@ -155,7 +221,7 @@
             </svg>
           </span>
           <div class="brand-text">
-            <h1 class="brand-title">OmniSight<span class="brand-sub">NVR</span></h1>
+            <h1 class="brand-title" id="vmsActiveViewTitle">Live View</h1>
           </div>
         </div>
         <div class="system-health" aria-label="System status">
@@ -304,6 +370,9 @@
       </aside>
     </section>
 
+
+      <!-- WORKSPACE 1: LIVE VIEW -->
+      <section class="vms-view" id="vmsViewLive" aria-label="Live View">
     <!-- Camera group filters and connection state -->
     <div class="filter-bar">
       <div class="filter-shell">
@@ -326,6 +395,450 @@
     </main>
 
     <!-- Footer Telemetry (Desktop Only) -->
+      </section>
+
+      <!-- WORKSPACE 2: PLAYBACK & 24-HOUR TIMELINE -->
+      <section class="vms-view hidden" id="vmsViewPlayback" aria-label="Playback">
+        <div class="vms-workspace-pad">
+          <div class="vms-toolbar-card">
+            <div class="vms-toolbar-group">
+              <label for="pbCameraSelect" style="font-size:12px;color:#94a3b8;font-weight:600;">Camera</label>
+              <select id="pbCameraSelect" class="vms-select"></select>
+              <label for="pbDateInput" style="font-size:12px;color:#94a3b8;font-weight:600;">Date</label>
+              <input type="date" id="pbDateInput" class="vms-input">
+              <button type="button" class="btn-action btn-primary" id="btnPbLoadTimeline">Load Timeline</button>
+            </div>
+            <div class="vms-toolbar-group">
+              <select id="pbSpeedSelect" class="vms-select" title="Playback Speed">
+                <option value="0.5">0.5× Speed</option>
+                <option value="1" selected>1.0× Normal</option>
+                <option value="2">2.0× Fast</option>
+                <option value="4">4.0× Turbo</option>
+              </select>
+              <button type="button" class="btn-action btn-secondary" id="btnPbSnapshot">Save Frame</button>
+              <button type="button" class="btn-action btn-secondary" id="btnPbBackToLive">Return to Live</button>
+            </div>
+          </div>
+
+          <div class="playback-stage">
+            <div class="playback-player-card">
+              <div class="playback-viewport">
+                <img id="pbFrameImg" src="" alt="Playback Frame">
+                <div class="playback-osd" id="pbOsdTimestamp">00:00:00 · READY</div>
+              </div>
+
+              <div class="playback-controls-bar">
+                <div class="vms-toolbar-group">
+                  <button type="button" class="btn-action btn-secondary" id="btnPbStepBack">-30s</button>
+                  <button type="button" class="btn-action btn-primary" id="btnPbPlayPause">▶ Play</button>
+                  <button type="button" class="btn-action btn-secondary" id="btnPbStepFwd">+30s</button>
+                </div>
+                <div style="font-family:var(--font-mono);font-size:12.5px;color:#93c5fd;" id="pbCurrentTimeLabel">12:00:00</div>
+              </div>
+
+              <div class="playback-timeline-box">
+                <div class="pb-timeline-track" id="pbTimelineTrack" title="Click anywhere on the 24-hour bar to scrub"></div>
+                <input type="range" id="pbTimelineRange" class="pb-scrubber-range" min="0" max="86399" value="43200">
+                <div class="pb-hours-row">
+                  <span>00:00</span><span>04:00</span><span>08:00</span><span>12:00</span><span>16:00</span><span>20:00</span><span>24:00</span>
+                </div>
+              </div>
+            </div>
+
+            <aside class="playback-events-sidebar">
+              <div class="playback-events-header">
+                <span>Recorded Events</span>
+                <span class="vms-nav-badge" id="pbEventCount">0</span>
+              </div>
+              <div class="playback-events-list" id="pbEventsList">
+                <div style="padding:14px;color:#64748b;font-size:12px;">Select a camera and click Load Timeline to browse 24-hour events.</div>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <!-- WORKSPACE 3: UNIVERSAL CAMERA CONFIGURATION (Hikvision / Enterprise 7-Section Center) -->
+      <section class="vms-view hidden" id="vmsViewConfig" aria-label="Configuration">
+        <div class="vms-workspace-pad">
+          <div class="vms-toolbar-card">
+            <div class="vms-toolbar-group">
+              <label for="cfgCameraSelect" style="font-size:12px;color:#94a3b8;font-weight:600;">Target Camera</label>
+              <select id="cfgCameraSelect" class="vms-select"></select>
+              <span class="mode-badge" id="cfgCameraVendorBadge">UNIVERSAL</span>
+            </div>
+            <div class="vms-toolbar-group">
+              <button type="button" class="btn-action btn-secondary" id="btnCfgOpenNativeWeb">Open Camera Web / IE</button>
+              <button type="button" class="btn-action btn-primary" id="btnCfgSaveApply">Save &amp; Apply Changes</button>
+            </div>
+          </div>
+
+          <div class="config-layout">
+            <nav class="config-subnav" id="configSubnav" aria-label="Configuration Sections">
+              <button type="button" class="config-tab-btn active" data-cfg-tab="local">
+                <svg class="ui-svg" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+                <span>Local</span>
+              </button>
+              <button type="button" class="config-tab-btn" data-cfg-tab="system">
+                <svg class="ui-svg" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/></svg>
+                <span>System</span>
+              </button>
+              <button type="button" class="config-tab-btn" data-cfg-tab="network">
+                <svg class="ui-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                <span>Network</span>
+              </button>
+              <button type="button" class="config-tab-btn" data-cfg-tab="audio">
+                <svg class="ui-svg" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/></svg>
+                <span>Voice / Audio</span>
+              </button>
+              <button type="button" class="config-tab-btn" data-cfg-tab="image">
+                <svg class="ui-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+                <span>Image</span>
+              </button>
+              <button type="button" class="config-tab-btn" data-cfg-tab="event">
+                <svg class="ui-svg" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                <span>Event</span>
+              </button>
+              <button type="button" class="config-tab-btn" data-cfg-tab="storage">
+                <svg class="ui-svg" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+                <span>Storage</span>
+              </button>
+            </nav>
+
+            <div class="config-panel-card">
+              <div class="config-panel-header">
+                <div>
+                  <h3 id="cfgActivePaneTitle">Local Configuration</h3>
+                  <p id="cfgActivePaneDesc">Live view transport, stream profile, and local playback behavior.</p>
+                </div>
+                <span style="font-family:var(--font-mono);font-size:11px;color:#22c55e;" id="cfgSaveStatus"></span>
+              </div>
+
+              <div class="config-panel-body">
+                <!-- TAB 1: LOCAL -->
+                <div class="config-pane" id="cfgPane-local">
+                  <div class="config-grid-2">
+                    <div class="config-field">
+                      <label for="cfgLocalProtocol">Live View Protocol</label>
+                      <select id="cfgLocalProtocol">
+                        <option value="tcp">TCP (Reliable · Recommended)</option>
+                        <option value="udp">UDP (Lowest Latency)</option>
+                        <option value="http">HTTP / ISAPI MJPEG</option>
+                      </select>
+                    </div>
+                    <div class="config-field">
+                      <label for="cfgLocalStreamProfile">Default Stream Profile</label>
+                      <select id="cfgLocalStreamProfile">
+                        <option value="main">Main Stream (1280×720 HD)</option>
+                        <option value="sub">Sub-Stream (Low Bandwidth)</option>
+                      </select>
+                    </div>
+                    <div class="config-field">
+                      <label for="cfgLocalGroup">Camera Group</label>
+                      <input type="text" id="cfgLocalGroup" placeholder="Living Area">
+                    </div>
+                    <div class="config-field">
+                      <label for="cfgLocalChannel">Channel Number</label>
+                      <input type="number" id="cfgLocalChannel" min="0" max="64" value="1">
+                    </div>
+                  </div>
+                  <div class="config-toggle-row" style="margin-top:14px;">
+                    <div>
+                      <strong>Legacy ActiveX / Snapshot Polling Fallback</strong>
+                      <span>Use HTTP JPEG polling when RTSP is unavailable on older OEM cameras.</span>
+                    </div>
+                    <input type="checkbox" id="cfgLocalLegacyPolling">
+                  </div>
+                </div>
+
+                <!-- TAB 2: SYSTEM -->
+                <div class="config-pane hidden" id="cfgPane-system">
+                  <div class="config-grid-2">
+                    <div class="config-field">
+                      <label for="cfgSysName">Device Name / OSD Label</label>
+                      <input type="text" id="cfgSysName" placeholder="Hikvision DS-2CD2420F-IW">
+                    </div>
+                    <div class="config-field">
+                      <label for="cfgSysVendor">Camera Vendor / Platform</label>
+                      <input type="text" id="cfgSysVendor" readonly>
+                    </div>
+                    <div class="config-field">
+                      <label for="cfgSysNotes">Device Notes / Firmware</label>
+                      <input type="text" id="cfgSysNotes" placeholder="Model details & location">
+                    </div>
+                    <div class="config-field">
+                      <label for="cfgSysUser">Device Admin Username</label>
+                      <input type="text" id="cfgSysUser" placeholder="admin">
+                    </div>
+                  </div>
+                  <div class="vms-toolbar-group" style="margin-top:16px;">
+                    <button type="button" class="btn-action btn-secondary" id="btnCfgSyncTime">Sync Device Clock (NTP)</button>
+                    <button type="button" class="btn-action btn-secondary" id="btnCfgFirmware">OpenIPC / Firmware Updates</button>
+                    <button type="button" class="btn-action btn-danger-sm" id="btnCfgRebootCam">Reboot Camera</button>
+                  </div>
+                </div>
+
+                <!-- TAB 3: NETWORK -->
+                <div class="config-pane hidden" id="cfgPane-network">
+                  <div class="config-grid-2">
+                    <div class="config-field">
+                      <label for="cfgNetIp">Camera IP Address</label>
+                      <input type="text" id="cfgNetIp" placeholder="192.168.1.13" style="font-family:var(--font-mono);">
+                    </div>
+                    <div class="config-field">
+                      <label for="cfgNetPort">RTSP Port</label>
+                      <input type="number" id="cfgNetPort" value="554">
+                    </div>
+                    <div class="config-field">
+                      <label for="cfgNetMainUrl">Main RTSP Stream URL</label>
+                      <input type="text" id="cfgNetMainUrl" style="font-family:var(--font-mono);">
+                    </div>
+                    <div class="config-field">
+                      <label for="cfgNetSubUrl">Sub-Stream URL</label>
+                      <input type="text" id="cfgNetSubUrl" style="font-family:var(--font-mono);">
+                    </div>
+                  </div>
+                  <div class="vms-toolbar-group" style="margin-top:16px;">
+                    <button type="button" class="btn-action btn-secondary" id="btnCfgProbeNet">Probe Connection &amp; Codecs</button>
+                    <button type="button" class="btn-action btn-secondary" id="btnCfgOpenTunnelModal">Configure Tunnel / Pi Relay</button>
+                    <span id="cfgNetProbeStatus" style="font-family:var(--font-mono);font-size:11.5px;color:#94a3b8;"></span>
+                  </div>
+                </div>
+
+                <!-- TAB 4: VOICE / AUDIO & VIDEO -->
+                <div class="config-pane hidden" id="cfgPane-audio">
+                  <div class="config-grid-2">
+                    <div class="config-field">
+                      <label for="cfgAvResolution">Target Video Resolution</label>
+                      <select id="cfgAvResolution">
+                        <option value="1280x720" selected>1280 × 720 (720p HD · Recommended)</option>
+                        <option value="1920x1080">1920 × 1080 (1080p Full HD)</option>
+                        <option value="854x480">854 × 480 (480p Smooth)</option>
+                        <option value="640x360">640 × 360 (Low Bandwidth)</option>
+                      </select>
+                    </div>
+                    <div class="config-field">
+                      <label for="cfgAvFps">Target Frame Rate (FPS)</label>
+                      <select id="cfgAvFps">
+                        <option value="30">30 FPS (Smooth)</option>
+                        <option value="25">25 FPS (PAL Standard)</option>
+                        <option value="20">20 FPS (Balanced)</option>
+                        <option value="15">15 FPS (Eco)</option>
+                        <option value="10">10 FPS (Ultra-Low Bandwidth)</option>
+                      </select>
+                    </div>
+                    <div class="config-field">
+                      <label for="cfgAudioCodec">Audio Encoding</label>
+                      <select id="cfgAudioCodec">
+                        <option value="g711ulaw">G.711 μ-law (Hikvision / ONVIF Default)</option>
+                        <option value="aac">AAC (High Clarity)</option>
+                        <option value="pcm">PCM Raw</option>
+                      </select>
+                    </div>
+                    <div class="config-field">
+                      <label for="cfgAudioInputVol">Microphone / Speaker Gain</label>
+                      <div class="config-slider-row">
+                        <input type="range" id="cfgAudioInputVol" min="0" max="100" value="75">
+                        <span class="config-slider-val" id="cfgAudioInputVolVal">75%</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="config-toggle-row" style="margin-top:14px;">
+                    <div>
+                      <strong>Two-Way Voice / Intercom Talkback</strong>
+                      <span>Enable live browser microphone audio transmission to the camera speaker.</span>
+                    </div>
+                    <input type="checkbox" id="cfgAudioTwoWay" checked>
+                  </div>
+                </div>
+
+                <!-- TAB 5: IMAGE -->
+                <div class="config-pane hidden" id="cfgPane-image">
+                  <div class="config-grid-2">
+                    <div class="config-field">
+                      <label for="cfgImgBrightness">Brightness</label>
+                      <div class="config-slider-row">
+                        <input type="range" id="cfgImgBrightness" min="0" max="100" value="50">
+                        <span class="config-slider-val" id="cfgImgBrightnessVal">50</span>
+                      </div>
+                    </div>
+                    <div class="config-field">
+                      <label for="cfgImgContrast">Contrast</label>
+                      <div class="config-slider-row">
+                        <input type="range" id="cfgImgContrast" min="0" max="100" value="50">
+                        <span class="config-slider-val" id="cfgImgContrastVal">50</span>
+                      </div>
+                    </div>
+                    <div class="config-field">
+                      <label for="cfgImgSaturation">Saturation</label>
+                      <div class="config-slider-row">
+                        <input type="range" id="cfgImgSaturation" min="0" max="100" value="50">
+                        <span class="config-slider-val" id="cfgImgSaturationVal">50</span>
+                      </div>
+                    </div>
+                    <div class="config-field">
+                      <label for="cfgImgRotation">Orientation / Rotation</label>
+                      <select id="cfgImgRotation">
+                        <option value="0">0° Standard</option>
+                        <option value="90">90° Clockwise</option>
+                        <option value="180">180° Ceiling Mount</option>
+                        <option value="270">270° Counter-Clockwise</option>
+                      </select>
+                    </div>
+                    <div class="config-field">
+                      <label for="cfgImgIrMode">Day / Night IR-Cut Filter</label>
+                      <select id="cfgImgIrMode">
+                        <option value="auto">Auto (IR-Cut Sensor)</option>
+                        <option value="day">Day (Color Forced)</option>
+                        <option value="night">Night (IR LEDs On)</option>
+                      </select>
+                    </div>
+                    <div class="config-field">
+                      <label for="cfgImgWdr">WDR / Backlight Compensation</label>
+                      <select id="cfgImgWdr">
+                        <option value="auto">Auto WDR</option>
+                        <option value="on">Digital WDR On</option>
+                        <option value="off">Off</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="vms-toolbar-group" style="margin-top:14px;">
+                    <button type="button" class="btn-action btn-secondary" id="btnCfgToggleIrNow">Dispatch IR-Cut Hardware Toggle</button>
+                  </div>
+                </div>
+
+                <!-- TAB 6: EVENT -->
+                <div class="config-pane hidden" id="cfgPane-event">
+                  <div class="config-grid-2">
+                    <div class="config-field">
+                      <label for="cfgEventMotionSens">Motion Detection Sensitivity</label>
+                      <div class="config-slider-row">
+                        <input type="range" id="cfgEventMotionSens" min="0" max="100" value="65">
+                        <span class="config-slider-val" id="cfgEventMotionSensVal">65%</span>
+                      </div>
+                    </div>
+                    <div class="config-field">
+                      <label for="cfgEventSmartMode">Smart Event Detection</label>
+                      <select id="cfgEventSmartMode">
+                        <option value="person_vehicle">Human &amp; Vehicle AI</option>
+                        <option value="motion">Basic Motion Only</option>
+                        <option value="line_crossing">Line Crossing &amp; Intrusion</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:10px;margin-top:14px;">
+                    <div class="config-toggle-row">
+                      <div>
+                        <strong>Motion Detection Armed</strong>
+                        <span>Record timeline markers and alerts on pixel motion.</span>
+                      </div>
+                      <input type="checkbox" id="cfgEventMotionOn" checked>
+                    </div>
+                    <div class="config-toggle-row">
+                      <div>
+                        <strong>Autonomous PTZ Auto-Tracking</strong>
+                        <span>Automatically pan &amp; tilt to follow detected movement.</span>
+                      </div>
+                      <input type="checkbox" id="cfgEventAutoTrack">
+                    </div>
+                    <div class="config-toggle-row">
+                      <div>
+                        <strong>Active Deterrence Siren</strong>
+                        <span>Allow triggering audible alarm on the camera hardware.</span>
+                      </div>
+                      <input type="checkbox" id="cfgEventSiren">
+                    </div>
+                  </div>
+                </div>
+
+                <!-- TAB 7: STORAGE -->
+                <div class="config-pane hidden" id="cfgPane-storage">
+                  <div class="config-grid-2">
+                    <div class="config-field">
+                      <label for="cfgStorageMode">Recording Schedule</label>
+                      <select id="cfgStorageMode">
+                        <option value="continuous">Continuous 24/7</option>
+                        <option value="motion">Motion &amp; Event Only</option>
+                        <option value="snapshots">Snapshots Only</option>
+                      </select>
+                    </div>
+                    <div class="config-field">
+                      <label for="cfgStorageRetention">Retention Policy (Days)</label>
+                      <input type="number" id="cfgStorageRetention" min="1" max="365" value="14">
+                    </div>
+                    <div class="config-field">
+                      <label for="cfgStorageSnapPath">Snapshot Vault Directory</label>
+                      <input type="text" id="cfgStorageSnapPath" value="data/snapshots" readonly style="font-family:var(--font-mono);">
+                    </div>
+                    <div class="config-field">
+                      <label for="cfgStorageRecPath">Recording Vault Directory</label>
+                      <input type="text" id="cfgStorageRecPath" value="data/recordings" readonly style="font-family:var(--font-mono);">
+                    </div>
+                  </div>
+                  <div class="vms-toolbar-group" style="margin-top:16px;">
+                    <button type="button" class="btn-action btn-secondary" id="btnCfgOpenGallery">Open Snapshot Gallery</button>
+                    <button type="button" class="btn-action btn-secondary" id="btnCfgCaptureNow">Capture Test Snapshot</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="config-actions-bar">
+                <span style="font-size:11.5px;color:#64748b;">Settings sync directly to the hub and apply live to your camera stream.</span>
+                <button type="button" class="btn-action btn-primary" id="btnCfgSaveBottom">Save Configuration</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- WORKSPACE 4: DEVICES & TOOLS -->
+      <section class="vms-view hidden" id="vmsViewDevices" aria-label="Devices and Tools">
+        <div class="vms-workspace-pad">
+          <div class="devices-grid-cards">
+            <button type="button" class="device-tool-card" id="devCardAddCam">
+              <strong>+ Add IP Camera</strong>
+              <span>Configure RTSP, ONVIF, Hikvision, Dahua, Tapo, or 45+ presets.</span>
+            </button>
+            <button type="button" class="device-tool-card" id="devCardImportDvr">
+              <strong>Bulk Import DVR / XVR</strong>
+              <span>Import 4–16 analog BNC coaxial channels in one click.</span>
+            </button>
+            <button type="button" class="device-tool-card" id="devCardDiscovery">
+              <strong>LAN &amp; ONVIF Discovery</strong>
+              <span>Scan your local subnet for active cameras and NVR ports.</span>
+            </button>
+            <button type="button" class="device-tool-card" id="devCardBrowserNode">
+              <strong>Browser Camera Node</strong>
+              <span>Turn a smartphone or laptop into a live camera stream.</span>
+            </button>
+            <button type="button" class="device-tool-card" id="devCardFirmware">
+              <strong>OpenIPC &amp; Firmware</strong>
+              <span>Replace closed OEM camera firmware with open-source Linux.</span>
+            </button>
+            <button type="button" class="device-tool-card" id="devCardGuide">
+              <strong>Vendor Cheatsheet</strong>
+              <span>RTSP paths, ports, and Zero-IE endpoints for 45+ brands.</span>
+            </button>
+          </div>
+
+          <div class="devices-table-card">
+            <table class="devices-table">
+              <thead>
+                <tr>
+                  <th>Camera</th>
+                  <th>Vendor</th>
+                  <th>IP / Source</th>
+                  <th>Resolution / FPS</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="vmsDevicesTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
     <footer class="app-footer">
       <div class="footer-meta">
         <span>OmniSight Core v1.1.0</span>
@@ -338,6 +851,7 @@
         <span class="quote">"Right here, right now... every camera brought into obedience."</span>
       </div>
     </footer>
+    </div>
 
     <!-- Native iOS Mobile Tab Bar -->
     <nav class="mobile-tab-bar" id="mobileTabBar">
@@ -1568,6 +2082,6 @@
       }
     })();
   </script>
-  <script src="./static/js/app.js?v=4.0.0"></script>
+  <script src="./static/js/app.js?v=5.0.0"></script>
 </body>
 </html>

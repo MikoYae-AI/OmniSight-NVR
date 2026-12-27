@@ -1,0 +1,838 @@
+/* ============================================================================
+ * OmniSight Universal VMS — Clean Enterprise NVR Design System (v5.0)
+ * Inspired by UniFi Protect, Synology Surveillance Station & Hikvision iVMS
+ * Neutral graphite surfaces, persistent navigation rail, Live View / Playback /
+ * 7-Section Camera Configuration / Devices workspaces.
+ * ============================================================================ */
+
+:root {
+  --vms-bg: #0a0c10;
+  --vms-rail: #10131a;
+  --vms-surface: #151922;
+  --vms-surface-2: #1b202c;
+  --vms-surface-3: #232a38;
+  --vms-border: rgba(255, 255, 255, 0.08);
+  --vms-border-strong: rgba(255, 255, 255, 0.14);
+  --vms-text: #f1f5f9;
+  --vms-text-2: #94a3b8;
+  --vms-text-3: #64748b;
+  --vms-accent: #3b82f6;
+  --vms-accent-soft: rgba(59, 130, 246, 0.16);
+  --vms-green: #22c55e;
+  --vms-amber: #f59e0b;
+  --vms-red: #ef4444;
+  --vms-radius: 12px;
+}
+
+html,
+body.theme-field {
+  margin: 0;
+  padding: 0;
+  background: var(--vms-bg) !important;
+  color: var(--vms-text) !important;
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif !important;
+  overflow-x: hidden;
+}
+
+/* Main App Shell: Left VMS Sidebar + Right Workspace Column */
+.app-container {
+  display: grid !important;
+  grid-template-columns: 232px minmax(0, 1fr);
+  grid-template-rows: 1fr;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--vms-bg) !important;
+}
+
+/* Left Universal VMS Navigation Rail */
+.vms-sidebar {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: var(--vms-rail);
+  border-right: 1px solid var(--vms-border);
+  padding: 16px 12px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+  z-index: 300;
+}
+
+.vms-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px 16px;
+  border-bottom: 1px solid var(--vms-border);
+  margin-bottom: 14px;
+}
+
+.vms-brand-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(145deg, #2563eb, #1d4ed8);
+  color: #fff;
+  flex: 0 0 34px;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.32);
+}
+
+.vms-brand-icon svg {
+  width: 19px;
+  height: 19px;
+  stroke: #ffffff;
+  fill: none;
+  stroke-width: 2;
+}
+
+.vms-brand-meta {
+  min-width: 0;
+}
+
+.vms-brand-meta strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--vms-text);
+  line-height: 1.2;
+}
+
+.vms-brand-meta span {
+  display: block;
+  font-size: 10px;
+  color: var(--vms-text-3);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+
+.vms-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 18px;
+}
+
+.vms-nav-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--vms-text-3);
+  padding: 4px 10px 6px;
+}
+
+.vms-nav-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--vms-text-2);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.vms-nav-btn:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--vms-text);
+}
+
+.vms-nav-btn.active {
+  background: var(--vms-accent-soft);
+  border-color: rgba(59, 130, 246, 0.35);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.vms-nav-btn .ui-svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+}
+
+.vms-nav-badge {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--vms-text-2);
+}
+
+.vms-sidebar-footer {
+  border-top: 1px solid var(--vms-border);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vms-account-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--vms-surface);
+  border: 1px solid var(--vms-border);
+}
+
+.vms-account-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.vms-account-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Right Main Workspace Column */
+.vms-main-column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--vms-bg);
+}
+
+/* Slim Unified Topbar (54px) */
+.top-nav {
+  position: sticky !important;
+  top: 0;
+  z-index: 250;
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap !important;
+  min-height: 54px !important;
+  padding: 8px 20px !important;
+  background: rgba(16, 19, 26, 0.92) !important;
+  border-bottom: 1px solid var(--vms-border) !important;
+  box-shadow: none !important;
+  gap: 12px !important;
+}
+
+.vms-page-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.vms-page-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--vms-text);
+  white-space: nowrap;
+}
+
+.system-health {
+  background: var(--vms-surface) !important;
+  border: 1px solid var(--vms-border) !important;
+  border-radius: 8px !important;
+  min-height: 28px !important;
+  padding: 2px 10px !important;
+  font-size: 11px !important;
+}
+
+.top-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px !important;
+  flex: 0 1 auto !important;
+}
+
+/* Workspace View Containers */
+.vms-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.vms-view.hidden {
+  display: none !important;
+}
+
+/* Hide legacy editorial banner completely from Live View clutter (still accessible in DOM) */
+.hero-toggle-bar,
+.dashboard-hero {
+  display: none !important;
+}
+
+/* Slim Filter Strip inside Live View */
+.filter-bar {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 20px !important;
+  min-height: 44px !important;
+  background: var(--vms-bg) !important;
+  border-bottom: 1px solid var(--vms-border) !important;
+}
+
+/* Live Camera Matrix */
+.grid-viewport {
+  flex: 1 1 auto;
+  padding: 16px 20px 24px !important;
+  background: var(--vms-bg) !important;
+}
+
+.camera-grid {
+  gap: 14px !important;
+}
+
+.camera-card {
+  background: var(--vms-surface) !important;
+  border: 1px solid var(--vms-border) !important;
+  border-radius: var(--vms-radius) !important;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.36) !important;
+}
+
+.camera-card:hover {
+  border-color: rgba(59, 130, 246, 0.45) !important;
+}
+
+.camera-card-header {
+  padding: 8px 12px !important;
+  background: var(--vms-surface-2) !important;
+  border-bottom: 1px solid var(--vms-border) !important;
+}
+
+.video-container {
+  background: #000000 !important;
+  aspect-ratio: 16 / 9;
+}
+
+/* ============================================================================
+ * PLAYBACK WORKSPACE (24-Hour Event Timeline & Scrubbing)
+ * ============================================================================ */
+.vms-workspace-pad {
+  padding: 18px 20px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex: 1 1 auto;
+}
+
+.vms-toolbar-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: var(--vms-radius);
+  background: var(--vms-surface);
+  border: 1px solid var(--vms-border);
+}
+
+.vms-toolbar-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.vms-select,
+.vms-input {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--vms-bg) !important;
+  border: 1px solid var(--vms-border-strong) !important;
+  color: var(--vms-text) !important;
+  font-size: 12.5px;
+}
+
+.playback-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 290px;
+  gap: 16px;
+  align-items: start;
+}
+
+.playback-player-card {
+  border-radius: var(--vms-radius);
+  background: var(--vms-surface);
+  border: 1px solid var(--vms-border);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.playback-viewport {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.playback-viewport img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.playback-osd {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(10, 12, 16, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #e2e8f0;
+}
+
+.playback-controls-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 16px;
+  background: var(--vms-surface-2);
+  border-top: 1px solid var(--vms-border);
+}
+
+.playback-timeline-box {
+  padding: 14px 16px 16px;
+  background: var(--vms-surface);
+  border-top: 1px solid var(--vms-border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pb-timeline-track {
+  position: relative;
+  height: 36px;
+  border-radius: 8px;
+  background: #0b0e14;
+  border: 1px solid var(--vms-border);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.pb-event-marker {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  min-width: 4px;
+  border-radius: 3px;
+  opacity: 0.85;
+}
+
+.pb-event-marker.motion { background: #f59e0b; }
+.pb-event-marker.person,
+.pb-event-marker.ai { background: #3b82f6; }
+.pb-event-marker.vehicle { background: #22c55e; }
+.pb-event-marker.alarm { background: #ef4444; }
+
+.pb-scrubber-range {
+  width: 100%;
+  accent-color: var(--vms-accent);
+  cursor: pointer;
+}
+
+.pb-hours-row {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--vms-text-3);
+}
+
+.playback-events-sidebar {
+  border-radius: var(--vms-radius);
+  background: var(--vms-surface);
+  border: 1px solid var(--vms-border);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  max-height: 620px;
+}
+
+.playback-events-header {
+  padding: 12px 14px;
+  background: var(--vms-surface-2);
+  border-bottom: 1px solid var(--vms-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.playback-events-list {
+  padding: 8px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pb-event-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid transparent;
+  color: var(--vms-text);
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+}
+
+.pb-event-row:hover {
+  background: var(--vms-accent-soft);
+  border-color: rgba(59, 130, 246, 0.35);
+}
+
+.pb-event-time {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #93c5fd;
+}
+
+/* ============================================================================
+ * UNIVERSAL CAMERA CONFIGURATION CENTER (Hikvision / Enterprise 7-Section UI)
+ * Local · System · Network · Voice/Audio · Image · Event · Storage
+ * ============================================================================ */
+.config-layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.config-subnav {
+  background: var(--vms-surface);
+  border: 1px solid var(--vms-border);
+  border-radius: var(--vms-radius);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.config-tab-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--vms-text-2);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.config-tab-btn:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--vms-text);
+}
+
+.config-tab-btn.active {
+  background: var(--vms-accent-soft);
+  border-color: rgba(59, 130, 246, 0.35);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.config-panel-card {
+  background: var(--vms-surface);
+  border: 1px solid var(--vms-border);
+  border-radius: var(--vms-radius);
+  overflow: hidden;
+}
+
+.config-panel-header {
+  padding: 14px 20px;
+  background: var(--vms-surface-2);
+  border-bottom: 1px solid var(--vms-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.config-panel-header h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--vms-text);
+}
+
+.config-panel-header p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--vms-text-2);
+}
+
+.config-panel-body {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.config-pane.hidden {
+  display: none !important;
+}
+
+.config-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 18px;
+}
+
+.config-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.config-field label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--vms-text-2);
+}
+
+.config-field input,
+.config-field select {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--vms-bg) !important;
+  border: 1px solid var(--vms-border-strong) !important;
+  color: var(--vms-text) !important;
+  font-size: 13px;
+}
+
+.config-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--vms-border);
+}
+
+.config-toggle-row strong {
+  display: block;
+  font-size: 13px;
+  color: var(--vms-text);
+}
+
+.config-toggle-row span {
+  display: block;
+  font-size: 11.5px;
+  color: var(--vms-text-3);
+  margin-top: 2px;
+}
+
+.config-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.config-slider-row input[type="range"] {
+  flex: 1;
+  accent-color: var(--vms-accent);
+  height: auto;
+  padding: 0;
+  border: 0 !important;
+  background: transparent !important;
+}
+
+.config-slider-val {
+  min-width: 36px;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: #93c5fd;
+}
+
+.config-actions-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px 20px;
+  background: var(--vms-surface-2);
+  border-top: 1px solid var(--vms-border);
+}
+
+/* Devices Management View */
+.devices-grid-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.device-tool-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 16px;
+  border-radius: var(--vms-radius);
+  background: var(--vms-surface);
+  border: 1px solid var(--vms-border);
+  color: var(--vms-text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.device-tool-card:hover {
+  border-color: rgba(59, 130, 246, 0.5);
+  background: var(--vms-surface-2);
+}
+
+.device-tool-card strong {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.device-tool-card span {
+  font-size: 11.5px;
+  color: var(--vms-text-2);
+  line-height: 1.45;
+}
+
+.devices-table-card {
+  border-radius: var(--vms-radius);
+  background: var(--vms-surface);
+  border: 1px solid var(--vms-border);
+  overflow: hidden;
+}
+
+.devices-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.devices-table th {
+  text-align: left;
+  padding: 10px 14px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--vms-text-3);
+  background: var(--vms-surface-2);
+  border-bottom: 1px solid var(--vms-border);
+}
+
+.devices-table td {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--vms-border);
+  color: var(--vms-text);
+}
+
+.devices-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.app-footer {
+  padding: 8px 20px !important;
+  background: var(--vms-rail) !important;
+  border-top: 1px solid var(--vms-border) !important;
+  font-size: 11px !important;
+}
+
+/* Responsive Tablet & Mobile */
+@media (max-width: 1024px) {
+  .app-container {
+    grid-template-columns: 1fr !important;
+  }
+
+  .vms-sidebar {
+    position: relative;
+    height: auto;
+    flex-direction: row;
+    align-items: center;
+    padding: 8px 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--vms-border);
+    gap: 8px;
+    overflow-x: auto;
+  }
+
+  .vms-brand {
+    border-bottom: 0;
+    margin-bottom: 0;
+    padding: 0 8px 0 0;
+  }
+
+  .vms-nav-label,
+  .vms-sidebar-footer {
+    display: none;
+  }
+
+  .vms-nav-group {
+    flex-direction: row;
+    margin-bottom: 0;
+  }
+
+  .vms-nav-btn {
+    white-space: nowrap;
+    padding: 7px 10px;
+  }
+
+  .playback-stage,
+  .config-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 680px) {
+  .config-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}

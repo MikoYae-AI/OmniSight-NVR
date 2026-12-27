@@ -1095,9 +1095,9 @@ class OmniSightHandler(BaseHTTPRequestHandler):
         except Exception as e:
             self.send_error(500, f"Error reading file: {e}")
 
-    def _get_fast_tunnel_frame(self, session, frame: bytes, max_width: int = 640, quality: int = 46) -> bytes:
-        """Ultra-compact ~9-11KB JPEG variant cached per source frame for 30 FPS Cloudflare tunnel delivery."""
-        if not frame or len(frame) <= 14000:
+    def _get_fast_tunnel_frame(self, session, frame: bytes, max_width: int = 1280, quality: int = 50) -> bytes:
+        """Crisp 1280x720 HD optimized JPEG (~25-32KB) cached per source frame for fast tunnel delivery."""
+        if not frame or len(frame) <= 32000:
             return frame
         cached_src = getattr(session, "_fast_src_ref", None)
         cached_out = getattr(session, "_fast_out_bytes", None)
