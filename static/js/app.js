@@ -3492,9 +3492,25 @@ function setupCameraPlayer(cam) {
     }
 
     let currentBlobUrl = null;
+    let frameDecoding = false;
+    let pendingFrame = null;
     const setFrameBlob = (blob, liveFps) => {
       if (!img.isConnected) return;
+      // Drop stale queued frames if browser is still decoding the previous frame -> zero lag buildup!
+      if (frameDecoding) {
+        pendingFrame = { blob, liveFps };
+        return;
+      }
+      frameDecoding = true;
       const nextBlobUrl = URL.createObjectURL(blob);
+      const finish = () => {
+        frameDecoding = false;
+        if (pendingFrame && img.isConnected) {
+          const next = pendingFrame;
+          pendingFrame = null;
+          setFrameBlob(next.blob, next.liveFps);
+        }
+      };
       img.onload = () => {
         if (currentBlobUrl && currentBlobUrl !== nextBlobUrl) {
           URL.revokeObjectURL(currentBlobUrl);
@@ -3503,10 +3519,15 @@ function setupCameraPlayer(cam) {
         if (img.naturalWidth && img.naturalHeight) {
           const hudEl = container.querySelector(".video-overlay-hud");
           if (hudEl) {
-            const fpsLabel = liveFps ? `${liveFps} FPS LIVE` : `${cam.fps || 25} FPS LIVE`;
+            const fpsLabel = liveFps ? `${liveFps} FPS LIVE` : `${cam.fps || 30} FPS LIVE`;
             hudEl.textContent = `${img.naturalWidth}×${img.naturalHeight} HD • ${fpsLabel}`;
           }
         }
+        finish();
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(nextBlobUrl);
+        finish();
       };
       img.src = nextBlobUrl;
     };

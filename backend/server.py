@@ -415,7 +415,9 @@ class OmniSightHandler(BaseHTTPRequestHandler):
             if not session:
                 self.send_json({"error": "Camera not found"}, 404)
                 return
-            fast_mode = query.get("fast", ["0"])[0] in ("1", "true", "yes")
+            is_cf_tunnel = bool(self.headers.get("CF-Ray") or self.headers.get("Cf-Connecting-Ip"))
+            force_hd = query.get("hd", ["0"])[0] in ("1", "true", "yes")
+            fast_mode = (query.get("fast", ["0"])[0] in ("1", "true", "yes") or is_cf_tunnel) and not force_hd
             self.serve_mjpeg_stream(session, fast_mode=fast_mode)
             return
 
@@ -427,7 +429,9 @@ class OmniSightHandler(BaseHTTPRequestHandler):
                 return
             live = session.get_status()
             frame = session.get_latest_frame()
-            if query.get("fast", ["0"])[0] in ("1", "true", "yes"):
+            is_cf_tunnel = bool(self.headers.get("CF-Ray") or self.headers.get("Cf-Connecting-Ip"))
+            force_hd = query.get("hd", ["0"])[0] in ("1", "true", "yes")
+            if (query.get("fast", ["0"])[0] in ("1", "true", "yes") or is_cf_tunnel) and not force_hd:
                 frame = self._get_fast_tunnel_frame(session, frame)
             self.send_response(200)
             self.send_header("Content-Type", "image/jpeg")
