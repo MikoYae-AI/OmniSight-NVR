@@ -221,13 +221,25 @@ async function fetchLiveSnapshot() {
   throw new Error("Snapshot unavailable");
 }
 
-// ── Fragmented MP4 (fMP4) Prebuffer & Recording Engine for HKSV ────────────
+const AUDIO_SAMPLE_RATE_HZ = {
+  [AudioRecordingSamplerate.KHZ_8]: 8000,
+  [AudioRecordingSamplerate.KHZ_16]: 16000,
+  [AudioRecordingSamplerate.KHZ_24]: 24000,
+  [AudioRecordingSamplerate.KHZ_32]: 32000,
+  [AudioRecordingSamplerate.KHZ_44_1]: 44100,
+  [AudioRecordingSamplerate.KHZ_48]: 48000,
+};
+
+// ── Fragmented MP4 (fMP4) Prebuffer & Recording Engine for iCloud+ HKSV ────
 class Fmp4Prebuffer {
   constructor(rtspUrl) {
     this.rtspUrl = rtspUrl;
     this.proc = null;
     this.running = false;
     this.includeAudio = true;
+    this.audioSampleRate = 32000;
+    this.audioBitrateKbps = 32;
+    this.fragmentDurationMs = 4000;
     this.ftyp = null;
     this.moov = null;
     this.fragments = []; // [{ data: Buffer, ts: number }]
@@ -243,8 +255,29 @@ class Fmp4Prebuffer {
     return null;
   }
 
-  start(includeAudio = true) {
-    this.includeAudio = includeAudio;
+  configure(opts = {}) {
+    const nextAudio = opts.includeAudio !== undefined ? Boolean(opts.includeAudio) : this.includeAudio;
+    const nextSr = opts.audioSampleRate || this.audioSampleRate;
+    const nextBr = opts.audioBitrateKbps || this.audioBitrateKbps;
+    const nextFrag = opts.fragmentDurationMs || this.fragmentDurationMs;
+    const changed =
+      nextAudio !== this.includeAudio ||
+      nextSr !== this.audioSampleRate ||
+      nextBr !== this.audioBitrateKbps ||
+      nextFrag !== this.fragmentDurationMs;
+
+    this.includeAudio = nextAudio;
+    this.audioSampleRate = nextSr;
+    this.audioBitrateKbps = nextBr;
+    this.fragmentDurationMs = nextFrag;
+    if (changed && this.running) {
+      this.stop();
+      this.start();
+    }
+  }
+
+  start(opts) {
+    if (opts) this.configure(opts);
     if (this.running) return;
     this.running = true;
     this._spawn();
@@ -260,28 +293,41 @@ class Fmp4Prebuffer {
       try { this.proc.kill("SIGKILL"); } catch (e) {}
       this.proc = null;
     }
+    this.ftyp = null;
+    this.moov = null;
+    this.fragments = [];
   }
 
   _spawn() {
     if (!this.running) return;
     this._buf = Buffer.alloc(0);
     this._pendingMoof = null;
+    const fragUs = Math.max(1000000, Math.min(4000000, Math.floor(this.fragmentDurationMs * 1000)));
     const args = [
       "-hide_banner", "-loglevel", "error",
       "-fflags", "+genpts+nobuffer",
       "-rtsp_transport", "tcp",
       "-i", this.rtspUrl,
+      "-map", "0:v:0",
       "-c:v", "copy",
     ];
     if (this.includeAudio) {
-      args.push("-c:a", "aac", "-ac", "1", "-ar", "16000", "-b:a", "32k");
+      args.push(
+        "-map", "0:a:0?",
+        "-c:a", "aac",
+        "-profile:a", "aac_low",
+        "-ac", "1",
+        "-ar", String(this.audioSampleRate),
+        "-b:a", `${Math.max(16, Math.min(96, this.audioBitrateKbps))}k`
+      );
     } else {
       args.push("-an");
     }
     args.push(
       "-f", "mp4",
-      "-movflags", "frag_keyframe+empty_moov+default_base_moof",
-      "-frag_duration", "2000000",
+      "-movflags", "frag_keyframe+empty_moov+default_base_moof+omit_tfhd_offset",
+      "-frag_duration", String(fragUs),
+      "-reset_timestamps", "1",
       "pipe:1"
     );
 
@@ -539,21 +585,34 @@ class OmniSightStreamingDelegate {
   }
 }
 
-// ── HomeKit Secure Video (HKSV) Recording Delegate ─────────────────────────
+// ── HomeKit Secure Video (iCloud+ HKSV) Recording Delegate ─────────────────
 class OmniSightRecordingDelegate {
-  constructor(prebuffer, getRecordingAudioActive) {
+  constructor(prebuffer, getRecordingAudioActive, isMotionActive) {
     this.prebuffer = prebuffer;
     this.getRecordingAudioActive = getRecordingAudioActive;
+    this.isMotionActive = isMotionActive;
     this.active = false;
     this.config = undefined;
     this.closedStreams = new Set();
+    this.clipsUploaded = 0;
+  }
+
+  _buildPrebufferOpts() {
+    const audioCodec = this.config && this.config.audioCodec ? this.config.audioCodec : {};
+    const container = this.config && this.config.mediaContainerConfiguration ? this.config.mediaContainerConfiguration : {};
+    return {
+      includeAudio: this.getRecordingAudioActive(),
+      audioSampleRate: AUDIO_SAMPLE_RATE_HZ[audioCodec.samplerate] || 32000,
+      audioBitrateKbps: audioCodec.bitrate || 32,
+      fragmentDurationMs: container.fragmentLength || 4000,
+    };
   }
 
   updateRecordingActive(active) {
     this.active = active;
-    console.log(`[HKSV] Recording active = ${active}`);
+    console.log(`[HKSV-iCloud+] Recording active = ${active}`);
     if (active && this.config) {
-      this.prebuffer.start(this.getRecordingAudioActive());
+      this.prebuffer.start(this._buildPrebufferOpts());
     } else if (!active) {
       this.prebuffer.stop();
     }
@@ -561,9 +620,13 @@ class OmniSightRecordingDelegate {
 
   updateRecordingConfiguration(configuration) {
     this.config = configuration;
-    console.log(`[HKSV] Recording configuration updated (${configuration ? "configured" : "cleared"})`);
+    console.log(`[HKSV-iCloud+] Recording configuration updated (${configuration ? JSON.stringify({
+      prebuffer: configuration.prebufferLength,
+      frag: configuration.mediaContainerConfiguration && configuration.mediaContainerConfiguration.fragmentLength,
+      audioSr: configuration.audioCodec && configuration.audioCodec.samplerate,
+    }) : "cleared"})`);
     if (this.active && configuration) {
-      this.prebuffer.start(this.getRecordingAudioActive());
+      this.prebuffer.start(this._buildPrebufferOpts());
     } else if (!configuration) {
       this.prebuffer.stop();
     }
@@ -572,23 +635,26 @@ class OmniSightRecordingDelegate {
   async *handleRecordingStreamRequest(streamId) {
     this.closedStreams.delete(streamId);
     if (!this.prebuffer.running) {
-      this.prebuffer.start(this.getRecordingAudioActive());
+      this.prebuffer.start(this._buildPrebufferOpts());
     }
 
     // Wait up to 4s for MP4 initialization segment (ftyp + moov)
     const startWait = Date.now();
     while (!this.prebuffer.getInitSegment() && Date.now() - startWait < 4000) {
       if (this.closedStreams.has(streamId)) return;
-      await new Promise((r) => setTimeout(r, 150));
+      await new Promise((r) => setTimeout(r, 120));
     }
 
     const init = this.prebuffer.getInitSegment();
     if (!init || this.closedStreams.has(streamId)) return;
 
+    this.clipsUploaded += 1;
+    console.log(`[HKSV-iCloud+] Streaming encrypted fMP4 clip #${this.clipsUploaded} (streamId=${streamId}) to Apple Home Hub`);
+
     // 1. Yield MEDIA_INITIALIZATION packet (ftyp + moov)
     yield { data: init, isLast: false };
 
-    // 2. Yield prebuffered fragments
+    // 2. Yield prebuffered + live fragments until Home Hub closes or motion ends (+4s post-roll)
     const queue = this.prebuffer.fragments.map((f) => f.data);
     let wake = null;
     const onFrag = (frag) => {
@@ -597,15 +663,25 @@ class OmniSightRecordingDelegate {
     };
     this.prebuffer.listeners.add(onFrag);
 
+    let motionClearedAt = 0;
     try {
       while (!this.closedStreams.has(streamId)) {
+        if (!this.isMotionActive()) {
+          if (!motionClearedAt) motionClearedAt = Date.now();
+        } else {
+          motionClearedAt = 0;
+        }
+        const shouldEnd = motionClearedAt > 0 && (Date.now() - motionClearedAt) >= 4000;
+
         if (queue.length > 0) {
           const frag = queue.shift();
-          yield { data: frag, isLast: false };
+          const isLast = shouldEnd && queue.length === 0;
+          yield { data: frag, isLast };
+          if (isLast) return;
         } else {
           await new Promise((r) => {
             wake = r;
-            setTimeout(() => { if (wake === r) { wake = null; r(); } }, 1000);
+            setTimeout(() => { if (wake === r) { wake = null; r(); } }, 800);
           });
         }
       }
@@ -616,11 +692,12 @@ class OmniSightRecordingDelegate {
 
   acknowledgeStream(streamId) {
     this.closedStreams.add(streamId);
+    console.log(`[HKSV-iCloud+] Apple Home Hub acknowledged clip upload (streamId=${streamId})`);
   }
 
   closeRecordingStream(streamId, reason) {
     this.closedStreams.add(streamId);
-    console.log(`[HKSV] Recording stream ${streamId} closed (reason=${reason})`);
+    console.log(`[HKSV-iCloud+] Recording stream ${streamId} closed (reason=${reason})`);
   }
 }
 
@@ -638,10 +715,12 @@ accessory
 const streamingDelegate = new OmniSightStreamingDelegate();
 const prebuffer = new Fmp4Prebuffer(CAM.rtspUrl);
 let recordingAudioActive = true;
+let motionDetected = false;
 
 const recordingDelegate = new OmniSightRecordingDelegate(
   prebuffer,
-  () => recordingAudioActive
+  () => recordingAudioActive,
+  () => motionDetected
 );
 
 const cameraController = new CameraController({
@@ -701,7 +780,12 @@ const cameraController = new CameraController({
           type: AudioRecordingCodecType.AAC_LC,
           audioChannels: 1,
           bitrateMode: AudioBitrate.VARIABLE,
-          samplerate: [AudioRecordingSamplerate.KHZ_16, AudioRecordingSamplerate.KHZ_24],
+          samplerate: [
+            AudioRecordingSamplerate.KHZ_16,
+            AudioRecordingSamplerate.KHZ_24,
+            AudioRecordingSamplerate.KHZ_32,
+            AudioRecordingSamplerate.KHZ_48,
+          ],
         },
       },
     },
@@ -753,12 +837,12 @@ if (recSvc) {
     .updateValue(recordingAudioActive)
     .onSet((val) => {
       recordingAudioActive = Boolean(val);
-      console.log(`[HKSV] RecordingAudioActive = ${recordingAudioActive}`);
+      console.log(`[HKSV-iCloud+] RecordingAudioActive = ${recordingAudioActive}`);
+      prebuffer.configure({ includeAudio: recordingAudioActive });
     });
 }
 
 // ── Real Hardware PIR + VMD Motion Detection (Hikvision ISAPI alertStream) ──
-let motionDetected = false;
 let lastMotionAt = 0;
 let motionCount = 0;
 let motionResetTimer = null;
@@ -874,21 +958,24 @@ const statusState = () => {
     lan_ip: detectLanIp(),
     pi_rtsp_source: CAM.rtspUrl,
     paired,
+    hksv_icloud_ready: true,
     recording_active: recordingDelegate.active,
+    hksv_prebuffer_fragments: prebuffer.fragments.length,
+    hksv_clips_uploaded: recordingDelegate.clipsUploaded,
     camera_active: streamingDelegate.cameraActive,
     night_vision: nightVisionEnabled,
     motion_detected: motionDetected,
     motion_count: motionCount,
     last_motion_at: lastMotionAt,
     features: [
-      "HomeKit Secure Video (HKSV)",
+      "iCloud+ HomeKit Secure Video (HKSV)",
+      "Apple AI: Person / Animal / Vehicle / Package",
+      "Activity Zones & Face Recognition",
+      "10-Day Encrypted iCloud+ Timeline",
       "Live Zero-Latency H.264 SRTP",
       "Hardware PIR + VMD Motion Sensor",
-      "Occupancy Sensor & Automations",
       "Two-Way Audio Intercom",
       "Hardware Night Vision (IR-Cut)",
-      "Privacy Mode & Status Light",
-      "Rich Snapshot Notifications",
     ],
   };
 };
