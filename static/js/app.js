@@ -7305,6 +7305,46 @@ function initVmsWorkspaces() {
 
   document.getElementById("btnOvRefreshEvents")?.addEventListener("click", refreshOverseerEvents);
   setTimeout(refreshOverseerEvents, 1800);
+
+  // ── Apple iOS 27.3.1 Liquid Glass Transparency Slider (Clear <-> Balanced <-> Tinted)
+  initIos27LiquidGlass();
+}
+
+function applyIos27LiquidGlass(value) {
+  const v = Math.max(0, Math.min(100, Number(value)));
+  const t = v / 100; // 0 = Ultra-Clear, 0.5 = Balanced, 1 = Tinted
+  const root = document.documentElement;
+  root.style.setProperty("--lg-tint", String(v));
+  root.style.setProperty("--lg-alpha", (0.16 + t * 0.62).toFixed(3));
+  root.style.setProperty("--lg-card-alpha", (0.14 + t * 0.56).toFixed(3));
+  root.style.setProperty("--lg-popover-alpha", (0.40 + t * 0.48).toFixed(3));
+  root.style.setProperty("--lg-blur", `${Math.round(22 + t * 24)}px`);
+  root.style.setProperty("--lg-sat", `${Math.round(230 - t * 50)}%`);
+  root.style.setProperty("--lg-border-alpha", (0.28 - t * 0.12).toFixed(3));
+  root.style.setProperty("--lg-specular", (0.48 - t * 0.26).toFixed(3));
+  root.style.setProperty("--lg-shadow-alpha", (0.34 + t * 0.26).toFixed(3));
+
+  const label = document.getElementById("ios27GlassModeLabel");
+  if (label) {
+    if (v <= 25) label.textContent = "Ultra-Clear";
+    else if (v >= 75) label.textContent = "Tinted";
+    else label.textContent = "Balanced";
+  }
+}
+
+function initIos27LiquidGlass() {
+  const slider = document.getElementById("ios27GlassSlider");
+  const saved = Number(localStorage.getItem("omnisight_ios27_glass"));
+  const initial = Number.isFinite(saved) && localStorage.getItem("omnisight_ios27_glass") !== null ? saved : 50;
+  if (slider) {
+    slider.value = String(initial);
+    slider.addEventListener("input", () => {
+      const val = Number(slider.value);
+      applyIos27LiquidGlass(val);
+      try { localStorage.setItem("omnisight_ios27_glass", String(val)); } catch (e) {}
+    });
+  }
+  applyIos27LiquidGlass(initial);
 }
 
 function updateOverseerTelemetry(camList) {

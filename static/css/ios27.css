@@ -1,0 +1,831 @@
+/* ============================================================================
+ * OmniSight — Apple iOS 27.3.1 Liquid Glass Design System
+ * Adaptive Refraction · Specular Rim Highlights · Continuous Squircle Geometry
+ * Dynamic Transparency Slider (Clear <-> Balanced <-> Tinted) · SF Pro
+ * ============================================================================ */
+
+:root {
+  color-scheme: dark;
+  /* iOS 27.3.1 Liquid Glass Material Tokens (dynamically driven by Transparency Slider 0..100) */
+  --lg-tint: 50;
+  --lg-alpha: 0.44;
+  --lg-card-alpha: 0.38;
+  --lg-popover-alpha: 0.68;
+  --lg-blur: 34px;
+  --lg-sat: 205%;
+  --lg-border-alpha: 0.22;
+  --lg-specular: 0.34;
+  --lg-shadow-alpha: 0.46;
+
+  /* Apple iOS 27 System Palette */
+  --ios-blue: #0a84ff;
+  --ios-blue-glow: rgba(10, 132, 255, 0.36);
+  --ios-indigo: #5e5ce6;
+  --ios-cyan: #64d2ff;
+  --ios-green: #30d158;
+  --ios-amber: #ffd60a;
+  --ios-orange: #ff9f0a;
+  --ios-red: #ff453a;
+  --ios-purple: #bf5af2;
+
+  /* Override VMS tokens cleanly into iOS 27 Liquid Glass */
+  --vms-bg: #000000;
+  --vms-rail: rgba(24, 26, 34, var(--lg-alpha));
+  --vms-surface: rgba(28, 30, 40, var(--lg-card-alpha));
+  --vms-surface-2: rgba(38, 41, 54, var(--lg-card-alpha));
+  --vms-surface-3: rgba(54, 58, 74, calc(var(--lg-card-alpha) + 0.10));
+  --vms-border: rgba(255, 255, 255, var(--lg-border-alpha));
+  --vms-border-strong: rgba(255, 255, 255, calc(var(--lg-border-alpha) + 0.10));
+  --vms-text: #f5f5f7;
+  --vms-text-2: rgba(235, 235, 245, 0.72);
+  --vms-text-3: rgba(235, 235, 245, 0.48);
+  --vms-accent: var(--ios-blue);
+  --vms-accent-soft: rgba(10, 132, 255, 0.24);
+  --vms-green: var(--ios-green);
+  --vms-amber: var(--ios-orange);
+  --vms-red: var(--ios-red);
+  --vms-radius: 22px;
+
+  --ios-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ios-font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+  --ios-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/* ── Ambient OLED Wallpaper Mesh for True Optical Glass Refraction ───────── */
+html,
+body.theme-field {
+  background-color: #000000 !important;
+  color: var(--vms-text) !important;
+  font-family: var(--ios-font) !important;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  letter-spacing: -0.012em;
+}
+
+.app-container {
+  position: relative;
+  grid-template-columns: 256px minmax(0, 1fr) !important;
+  background:
+    radial-gradient(ellipse 68% 52% at 12% -6%, rgba(10, 132, 255, 0.34), transparent 62%),
+    radial-gradient(ellipse 56% 46% at 88% 8%, rgba(94, 92, 230, 0.26), transparent 60%),
+    radial-gradient(ellipse 50% 42% at 76% 96%, rgba(100, 210, 255, 0.16), transparent 58%),
+    radial-gradient(ellipse 46% 38% at 14% 88%, rgba(191, 90, 242, 0.16), transparent 56%),
+    linear-gradient(180deg, #04060c 0%, #000000 100%) !important;
+  background-attachment: fixed !important;
+}
+
+/* ── Floating iOS 27.3.1 Liquid Glass Sidebar ────────────────────────────── */
+.vms-sidebar {
+  margin: 12px 0 12px 12px;
+  height: calc(100dvh - 24px) !important;
+  top: 12px !important;
+  border-radius: 26px !important;
+  padding: 18px 14px !important;
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, calc(var(--lg-specular) * 0.24)) 0%,
+    rgba(28, 32, 44, var(--lg-alpha)) 36%,
+    rgba(16, 18, 26, calc(var(--lg-alpha) + 0.10)) 100%
+  ) !important;
+  border: 1px solid rgba(255, 255, 255, var(--lg-border-alpha)) !important;
+  box-shadow:
+    0 24px 56px rgba(0, 0, 0, var(--lg-shadow-alpha)),
+    inset 0 1px 0.5px rgba(255, 255, 255, var(--lg-specular)),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.32) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat)) brightness(1.08);
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat)) brightness(1.08);
+}
+
+.vms-brand {
+  padding: 4px 8px 16px !important;
+  border-bottom: 1px solid rgba(255, 255, 255, calc(var(--lg-border-alpha) * 0.65)) !important;
+  margin-bottom: 16px !important;
+}
+
+.vms-brand-icon {
+  width: 38px !important;
+  height: 38px !important;
+  flex: 0 0 38px !important;
+  border-radius: 12px !important;
+  background: linear-gradient(155deg, rgba(100, 210, 255, 0.95) 0%, #0a84ff 52%, #5e5ce6 100%) !important;
+  box-shadow:
+    0 8px 22px rgba(10, 132, 255, 0.42),
+    inset 0 1px 1px rgba(255, 255, 255, 0.55) !important;
+}
+
+.vms-brand-meta strong {
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.025em !important;
+}
+
+.vms-brand-meta span {
+  font-size: 10px !important;
+  color: rgba(100, 210, 255, 0.88) !important;
+  font-weight: 600;
+  letter-spacing: 0.05em !important;
+}
+
+.vms-nav-label {
+  font-size: 10px !important;
+  font-weight: 650 !important;
+  letter-spacing: 0.08em !important;
+  color: rgba(235, 235, 245, 0.44) !important;
+  padding: 4px 12px 6px !important;
+}
+
+.vms-nav-btn {
+  border-radius: 999px !important;
+  padding: 9px 13px !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  color: rgba(235, 235, 245, 0.78) !important;
+  transition:
+    background 0.22s var(--ios-spring),
+    transform 0.18s var(--ios-spring),
+    box-shadow 0.22s var(--ios-spring),
+    color 0.18s ease !important;
+}
+
+.vms-nav-btn:hover {
+  background: rgba(255, 255, 255, 0.10) !important;
+  color: #ffffff !important;
+}
+
+.vms-nav-btn:active {
+  transform: scale(0.975);
+}
+
+.vms-nav-btn.active {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(10, 132, 255, 0.42) 100%
+  ) !important;
+  border-color: rgba(255, 255, 255, 0.34) !important;
+  color: #ffffff !important;
+  font-weight: 600 !important;
+  box-shadow:
+    0 6px 20px rgba(10, 132, 255, 0.28),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.48) !important;
+}
+
+.vms-nav-badge {
+  background: rgba(255, 255, 255, 0.16) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  padding: 1px 7px !important;
+}
+
+/* iOS 27.3.1 Liquid Glass Transparency Slider Card inside Sidebar Footer */
+.vms-sidebar-footer {
+  border-top: 1px solid rgba(255, 255, 255, calc(var(--lg-border-alpha) * 0.65)) !important;
+  padding-top: 12px !important;
+  gap: 10px !important;
+}
+
+.vms-account-card,
+.ios27-glass-control {
+  border-radius: 18px !important;
+  padding: 11px 12px !important;
+  background: linear-gradient(
+    150deg,
+    rgba(255, 255, 255, 0.10) 0%,
+    rgba(255, 255, 255, 0.03) 100%
+  ) !important;
+  border: 1px solid rgba(255, 255, 255, calc(var(--lg-border-alpha) * 0.85)) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, calc(var(--lg-specular) * 0.7)) !important;
+}
+
+.ios27-glass-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+
+.ios27-glass-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(235, 235, 245, 0.72);
+}
+
+.ios27-version-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 650;
+  font-family: var(--ios-mono);
+  color: #ffffff;
+  background: rgba(10, 132, 255, 0.30);
+  border: 1px solid rgba(100, 210, 255, 0.42);
+}
+
+.ios27-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(100, 210, 255, 0.35), rgba(255, 255, 255, 0.22), rgba(28, 30, 42, 0.85));
+  outline: none;
+  cursor: pointer;
+}
+
+.ios27-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.42), inset 0 1px 0 #ffffff;
+  transition: transform 0.16s var(--ios-spring);
+}
+
+.ios27-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+.ios27-slider::-moz-range-thumb {
+  width: 20px;
+  height: 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.42);
+}
+
+.ios27-slider-labels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 5px;
+  font-size: 9.5px;
+  font-weight: 550;
+  color: rgba(235, 235, 245, 0.56);
+}
+
+/* ── Main Column & Floating iOS 27 Liquid Glass Topbar ─────────────────── */
+.vms-main-column {
+  background: transparent !important;
+  padding: 12px 12px 12px 12px;
+  gap: 10px;
+}
+
+.top-nav {
+  position: sticky !important;
+  top: 12px !important;
+  border-radius: 999px !important;
+  min-height: 56px !important;
+  padding: 8px 16px !important;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, calc(var(--lg-specular) * 0.25)) 0%,
+    rgba(24, 28, 38, var(--lg-alpha)) 100%
+  ) !important;
+  border: 1px solid rgba(255, 255, 255, var(--lg-border-alpha)) !important;
+  box-shadow:
+    0 18px 42px rgba(0, 0, 0, var(--lg-shadow-alpha)),
+    inset 0 1px 0.5px rgba(255, 255, 255, var(--lg-specular)),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.28) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat)) brightness(1.08) !important;
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat)) brightness(1.08) !important;
+}
+
+.top-nav .fox-emblem {
+  width: 34px !important;
+  height: 34px !important;
+  flex: 0 0 34px !important;
+  border-radius: 50% !important;
+  background: rgba(255, 255, 255, 0.12) !important;
+  border: 1px solid rgba(255, 255, 255, 0.26) !important;
+  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.42) !important;
+}
+
+.brand-title {
+  font-size: 16px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.025em !important;
+}
+
+/* Dynamic Island-style System Status Capsule */
+.system-health {
+  background: rgba(0, 0, 0, 0.56) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  border-radius: 999px !important;
+  padding: 4px 13px !important;
+  min-height: 32px !important;
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+}
+
+.mode-badge {
+  background: rgba(48, 209, 88, 0.20) !important;
+  border-color: rgba(48, 209, 88, 0.44) !important;
+  color: #5ee984 !important;
+  border-radius: 999px !important;
+}
+
+/* Segmented Liquid Glass Grid Switcher */
+.layout-buttons {
+  border-radius: 999px !important;
+  padding: 3px !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, var(--lg-border-alpha)) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.btn-layout {
+  border-radius: 999px !important;
+  font-weight: 600 !important;
+  color: rgba(235, 235, 245, 0.72) !important;
+  transition: all 0.22s var(--ios-spring) !important;
+}
+
+.btn-layout.active {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.32), rgba(255, 255, 255, 0.16)) !important;
+  color: #ffffff !important;
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.32),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.55) !important;
+}
+
+/* iOS 27 Liquid Glass Capsule Buttons */
+.btn-action,
+.btn-ov-pill {
+  border-radius: 999px !important;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.07) 100%
+  ) !important;
+  border: 1px solid rgba(255, 255, 255, var(--lg-border-alpha)) !important;
+  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, calc(var(--lg-specular) * 0.9)) !important;
+  color: #f5f5f7 !important;
+  font-weight: 600 !important;
+  transition:
+    transform 0.18s var(--ios-spring),
+    background 0.2s ease,
+    box-shadow 0.2s ease !important;
+}
+
+.btn-action:hover,
+.btn-ov-pill:hover {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.12) 100%
+  ) !important;
+  transform: translateY(-1px);
+}
+
+.btn-action:active,
+.btn-ov-pill:active {
+  transform: scale(0.96) !important;
+}
+
+.btn-action.btn-primary,
+.btn-gate-primary {
+  background: linear-gradient(
+    180deg,
+    #359dff 0%,
+    #0a84ff 55%,
+    #006be6 100%
+  ) !important;
+  border: 1px solid rgba(170, 220, 255, 0.58) !important;
+  box-shadow:
+    0 10px 26px rgba(10, 132, 255, 0.42),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.58) !important;
+  color: #ffffff !important;
+  border-radius: 999px !important;
+}
+
+.btn-ov-pill.active {
+  background: linear-gradient(180deg, rgba(10, 132, 255, 0.52), rgba(10, 132, 255, 0.30)) !important;
+  border-color: rgba(120, 198, 255, 0.58) !important;
+  box-shadow:
+    0 4px 16px rgba(10, 132, 255, 0.28),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.45) !important;
+}
+
+/* ── Glass Filter Bar & Live Overseeing Telemetry Pill Strip ────────────── */
+.filter-bar,
+.overseer-strip {
+  border-radius: 20px !important;
+  padding: 8px 16px !important;
+  margin-bottom: 8px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, calc(var(--lg-specular) * 0.18)) 0%,
+    rgba(24, 27, 38, var(--lg-card-alpha)) 100%
+  ) !important;
+  border: 1px solid rgba(255, 255, 255, calc(var(--lg-border-alpha) * 0.85)) !important;
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, calc(var(--lg-shadow-alpha) * 0.65)),
+    inset 0 1px 0.5px rgba(255, 255, 255, calc(var(--lg-specular) * 0.78)) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+}
+
+.pill {
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  transition: all 0.2s var(--ios-spring) !important;
+}
+
+.pill.active {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(10, 132, 255, 0.42)) !important;
+  border-color: rgba(140, 206, 255, 0.55) !important;
+  color: #ffffff !important;
+}
+
+.ov-rec-dot {
+  background: var(--ios-red) !important;
+  box-shadow: 0 0 12px rgba(255, 69, 58, 0.95) !important;
+}
+
+/* ── Live Stage & Apple HomeKit Secure Video Squircle Camera Frames ─────── */
+.live-stage-shell {
+  gap: 12px;
+}
+
+.grid-viewport {
+  padding: 2px 0 0 !important;
+  background: transparent !important;
+}
+
+.camera-grid {
+  gap: 12px !important;
+}
+
+.camera-card {
+  border-radius: 24px !important;
+  overflow: hidden !important;
+  background: rgba(18, 20, 28, calc(var(--lg-alpha) + 0.18)) !important;
+  border: 1px solid rgba(255, 255, 255, var(--lg-border-alpha)) !important;
+  box-shadow:
+    0 22px 54px rgba(0, 0, 0, var(--lg-shadow-alpha)),
+    inset 0 1px 0.5px rgba(255, 255, 255, var(--lg-specular)) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  transition: transform 0.24s var(--ios-spring), border-color 0.24s ease, box-shadow 0.24s ease !important;
+}
+
+.camera-card:hover {
+  border-color: rgba(255, 255, 255, calc(var(--lg-border-alpha) + 0.16)) !important;
+  box-shadow:
+    0 26px 64px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0.5px rgba(255, 255, 255, calc(var(--lg-specular) + 0.14)) !important;
+}
+
+.camera-card .card-header {
+  padding: 10px 14px !important;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, calc(var(--lg-specular) * 0.24)) 0%,
+    rgba(28, 30, 42, var(--lg-alpha)) 100%
+  ) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, calc(var(--lg-border-alpha) * 0.7)) !important;
+}
+
+.camera-card .vendor-tag {
+  border-radius: 999px !important;
+  padding: 2px 9px !important;
+  background: rgba(10, 132, 255, 0.22) !important;
+  border: 1px solid rgba(100, 210, 255, 0.36) !important;
+  color: #8ce0ff !important;
+}
+
+.vms-card-icon {
+  border-radius: 999px !important;
+  width: 30px !important;
+  height: 30px !important;
+}
+
+.vms-card-icon:hover {
+  background: rgba(255, 255, 255, 0.16) !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+}
+
+.camera-card .card-footer {
+  padding: 8px 14px !important;
+  background: rgba(16, 18, 26, calc(var(--lg-alpha) + 0.08)) !important;
+  border-top: 1px solid rgba(255, 255, 255, calc(var(--lg-border-alpha) * 0.65)) !important;
+}
+
+/* Liquid Glass Video OSD Capsules & Floating iOS 27 Control Dock */
+.video-live-osd-left,
+.video-overlay-hud {
+  border-radius: 999px !important;
+  padding: 5px 12px !important;
+  background: rgba(18, 20, 28, calc(var(--lg-card-alpha) + 0.14)) !important;
+  border: 1px solid rgba(255, 255, 255, calc(var(--lg-border-alpha) + 0.06)) !important;
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.38),
+    inset 0 1px 0.5px rgba(255, 255, 255, calc(var(--lg-specular) * 0.9)) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(200%) !important;
+  backdrop-filter: blur(22px) saturate(200%) !important;
+  font-family: var(--ios-mono) !important;
+}
+
+.video-live-osd-dot {
+  background: var(--ios-green) !important;
+  box-shadow: 0 0 10px rgba(48, 209, 88, 0.95) !important;
+}
+
+.video-hover-dock {
+  border-radius: 999px !important;
+  padding: 6px 9px !important;
+  bottom: 16px !important;
+  gap: 5px !important;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, calc(var(--lg-specular) * 0.42)) 0%,
+    rgba(22, 24, 34, calc(var(--lg-alpha) + 0.16)) 100%
+  ) !important;
+  border: 1px solid rgba(255, 255, 255, calc(var(--lg-border-alpha) + 0.12)) !important;
+  box-shadow:
+    0 18px 46px rgba(0, 0, 0, 0.58),
+    inset 0 1px 0.5px rgba(255, 255, 255, calc(var(--lg-specular) + 0.14)) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(210%) brightness(1.12) !important;
+  backdrop-filter: blur(28px) saturate(210%) brightness(1.12) !important;
+  transition:
+    opacity 0.24s var(--ios-spring),
+    transform 0.24s var(--ios-spring) !important;
+}
+
+.dock-btn {
+  border-radius: 999px !important;
+  height: 32px !important;
+  padding: 0 12px !important;
+  color: #ffffff !important;
+  font-weight: 600 !important;
+  transition: background 0.18s var(--ios-spring), transform 0.16s var(--ios-spring) !important;
+}
+
+.dock-btn:hover {
+  background: rgba(255, 255, 255, 0.20) !important;
+}
+
+.dock-btn:active {
+  transform: scale(0.95);
+}
+
+/* ── Floating Liquid Glass Right Overseer Rail ─────────────────────────── */
+.overseer-rail {
+  border-radius: 24px !important;
+  background: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, calc(var(--lg-specular) * 0.22)) 0%,
+    rgba(24, 27, 38, var(--lg-alpha)) 42%,
+    rgba(16, 18, 26, calc(var(--lg-alpha) + 0.10)) 100%
+  ) !important;
+  border: 1px solid rgba(255, 255, 255, var(--lg-border-alpha)) !important;
+  box-shadow:
+    0 22px 50px rgba(0, 0, 0, var(--lg-shadow-alpha)),
+    inset 0 1px 0.5px rgba(255, 255, 255, var(--lg-specular)) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat)) brightness(1.06);
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat)) brightness(1.06);
+  max-height: calc(100dvh - 180px) !important;
+}
+
+.overseer-section {
+  border-bottom: 1px solid rgba(255, 255, 255, calc(var(--lg-border-alpha) * 0.6)) !important;
+}
+
+.ov-cam-row,
+.pb-event-row {
+  border-radius: 15px !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  transition: all 0.2s var(--ios-spring) !important;
+}
+
+.ov-cam-row:hover,
+.pb-event-row:hover {
+  background: rgba(255, 255, 255, 0.13) !important;
+  border-color: rgba(100, 210, 255, 0.45) !important;
+  transform: translateY(-1px);
+}
+
+.ov-status-pill {
+  border-radius: 999px !important;
+  padding: 2px 8px !important;
+}
+
+/* ── Glass Workspaces: Playback, 7-Section Config, 4G/5G & Devices ─────── */
+.vms-workspace-pad {
+  padding: 4px 0 12px !important;
+}
+
+.vms-toolbar-card,
+.playback-player-card,
+.playback-events-sidebar,
+.config-subnav,
+.config-panel-card,
+.integrator-card,
+.device-tool-card {
+  border-radius: 24px !important;
+  background: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, calc(var(--lg-specular) * 0.20)) 0%,
+    rgba(24, 27, 38, var(--lg-alpha)) 45%,
+    rgba(16, 18, 26, calc(var(--lg-alpha) + 0.10)) 100%
+  ) !important;
+  border: 1px solid rgba(255, 255, 255, var(--lg-border-alpha)) !important;
+  box-shadow:
+    0 20px 48px rgba(0, 0, 0, var(--lg-shadow-alpha)),
+    inset 0 1px 0.5px rgba(255, 255, 255, var(--lg-specular)) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat)) brightness(1.06);
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat)) brightness(1.06);
+}
+
+.config-tab-btn,
+.int-mode-btn,
+.app-eco-btn {
+  border-radius: 999px !important;
+  transition: all 0.2s var(--ios-spring) !important;
+}
+
+.config-tab-btn.active,
+.int-mode-btn.active {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(10, 132, 255, 0.42)) !important;
+  border-color: rgba(140, 206, 255, 0.52) !important;
+  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.45);
+}
+
+.app-eco-btn.active {
+  background: linear-gradient(180deg, rgba(48, 209, 88, 0.30), rgba(48, 209, 88, 0.16)) !important;
+  border-color: rgba(48, 209, 88, 0.56) !important;
+  color: #86f7a4 !important;
+}
+
+.vms-select,
+.vms-input,
+.config-field input,
+.config-field select,
+.gate-form input,
+.ts-url-panel input {
+  border-radius: 14px !important;
+  background: rgba(0, 0, 0, 0.34) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  color: #f5f5f7 !important;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+.vms-select:focus,
+.vms-input:focus,
+.config-field input:focus,
+.config-field select:focus,
+.gate-form input:focus,
+.ts-url-panel input:focus {
+  outline: none;
+  border-color: var(--ios-blue) !important;
+  box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.28) !important;
+}
+
+/* Native Apple iOS 27 Green Pill Switches */
+.config-toggle-row {
+  border-radius: 16px !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+}
+
+.config-toggle-row input[type="checkbox"] {
+  width: 50px !important;
+  height: 28px !important;
+  flex: 0 0 50px !important;
+  background: rgba(120, 120, 128, 0.38) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+}
+
+.config-toggle-row input[type="checkbox"]::after {
+  top: 2px !important;
+  left: 2px !important;
+  width: 22px !important;
+  height: 22px !important;
+  background: #ffffff !important;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.36) !important;
+}
+
+.config-toggle-row input[type="checkbox"]:checked {
+  background: var(--ios-green) !important;
+  border-color: rgba(130, 245, 160, 0.65) !important;
+  box-shadow: 0 0 16px rgba(48, 209, 88, 0.34);
+}
+
+.config-toggle-row input[type="checkbox"]:checked::after {
+  transform: translateX(22px) !important;
+}
+
+/* ── Liquid Glass Popovers, Modals & Account Gate ──────────────────────── */
+.tools-popover,
+.gate-card,
+.modal-content,
+.mobile-menu-sheet {
+  border-radius: 28px !important;
+  background: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, calc(var(--lg-specular) * 0.26)) 0%,
+    rgba(26, 29, 40, var(--lg-popover-alpha)) 38%,
+    rgba(14, 16, 24, calc(var(--lg-popover-alpha) + 0.10)) 100%
+  ) !important;
+  border: 1px solid rgba(255, 255, 255, calc(var(--lg-border-alpha) + 0.06)) !important;
+  box-shadow:
+    0 32px 84px rgba(0, 0, 0, 0.68),
+    inset 0 1px 0.5px rgba(255, 255, 255, calc(var(--lg-specular) + 0.10)) !important;
+  -webkit-backdrop-filter: blur(42px) saturate(215%) brightness(1.10) !important;
+  backdrop-filter: blur(42px) saturate(215%) brightness(1.10) !important;
+}
+
+.tools-item {
+  border-radius: 16px !important;
+}
+
+.tools-item:hover {
+  background: rgba(255, 255, 255, 0.12) !important;
+}
+
+.gate-tabs {
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  padding: 4px !important;
+}
+
+.gate-tab {
+  border-radius: 999px !important;
+}
+
+.gate-tab.active {
+  background: rgba(255, 255, 255, 0.22) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.tunnel-mode-card {
+  border-radius: 20px !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+}
+
+.tunnel-mode-card.active {
+  background: rgba(10, 132, 255, 0.20) !important;
+  border-color: rgba(100, 210, 255, 0.58) !important;
+}
+
+/* Adjust full-height 1x1 viewport cleanly for floating chrome */
+.camera-grid.grid-1x1 {
+  grid-template-rows: minmax(calc(100dvh - 224px), 1fr) !important;
+}
+
+.camera-grid.grid-2x2 {
+  grid-auto-rows: minmax(calc((100dvh - 236px) / 2), 1fr) !important;
+}
+
+/* Responsive iOS 27 Floating Mobile Layout */
+@media (max-width: 960px) {
+  .app-container {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .vms-sidebar {
+    position: fixed !important;
+    top: auto !important;
+    bottom: max(10px, env(safe-area-inset-bottom)) !important;
+    left: 12px !important;
+    right: 12px !important;
+    margin: 0 !important;
+    height: auto !important;
+    border-radius: 999px !important;
+    padding: 6px 10px !important;
+    flex-direction: row !important;
+    justify-content: center !important;
+    overflow-x: auto !important;
+  }
+  .vms-brand,
+  .vms-nav-label,
+  .vms-sidebar-footer,
+  .vms-sidebar .vms-nav-group:nth-of-type(2) {
+    display: none !important;
+  }
+  .vms-sidebar .vms-nav-group {
+    flex-direction: row !important;
+    margin: 0 !important;
+    gap: 4px !important;
+  }
+  .vms-nav-btn {
+    width: auto !important;
+    padding: 8px 12px !important;
+    white-space: nowrap !important;
+  }
+  .vms-main-column {
+    padding-bottom: 84px !important;
+  }
+}
