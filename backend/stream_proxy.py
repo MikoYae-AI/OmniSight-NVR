@@ -1254,7 +1254,7 @@ class CameraStreamSession:
                 "-loglevel", "error",
                 *input_flags,
                 "-i", effective_url,
-                "-vf", "scale='min(1920,iw)':-2:flags=fast_bilinear",
+                "-vf", "scale='min(1280,iw)':-2:flags=fast_bilinear",
                 "-f", "image2pipe",
                 "-vcodec", "mjpeg",
                 "-q:v", "4",
