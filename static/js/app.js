@@ -2883,15 +2883,19 @@ async function detectBackend(accountPlan = null, ownerPasswordForHub = "") {
         hubModeText.textContent = ownerMode
           ? `Owner Pi Relay (${OWNER_PI_RELAY_IP})${isTunnel ? " via Cloudflare" : ""}`
           : (isTunnel ? "Connected via User Selected Tunnel" : `Connected to ${candidate || window.location.host}`);
-        backendBridgeStatus.textContent = ownerMode
-          ? `Owner Pi Relay (${OWNER_PI_RELAY_IP}) Active${candidate ? ` (${candidate})` : ""}`
-          : `Custom Hub Active (${candidate || window.location.host})`;
+        if (backendBridgeStatus) {
+          backendBridgeStatus.textContent = ownerMode
+            ? `Owner Pi Relay (${OWNER_PI_RELAY_IP}) Active${candidate ? ` (${candidate})` : ""}`
+            : `Custom Hub Active (${candidate || window.location.host})`;
+        }
 
-        if (status.ffmpeg_available) {
-          ffmpegStatus.textContent = "RTSP Transcoder: FFmpeg Hardware Active";
-          ffmpegStatus.style.color = "var(--accent-green)";
-        } else {
-          ffmpegStatus.textContent = "RTSP Engine: Standalone Engine Active";
+        if (ffmpegStatus) {
+          if (status.ffmpeg_available) {
+            ffmpegStatus.textContent = "RTSP Transcoder: FFmpeg Hardware Active";
+            ffmpegStatus.style.color = "var(--accent-green)";
+          } else {
+            ffmpegStatus.textContent = "RTSP Engine: Standalone Engine Active";
+          }
         }
 
         // Verify current hub session token; if owner just typed their password on the Account Gate, authenticate seamlessly.
@@ -2979,13 +2983,17 @@ async function detectBackend(accountPlan = null, ownerPasswordForHub = "") {
   if (heroConnectionLabel) heroConnectionLabel.textContent = savedHub ? "HUB OFFLINE" : "BROWSER MODE";
   appModeBadge.textContent = savedHub ? "HUB UNREACHABLE" : "BROWSER MODE";
   hubModeText.textContent = savedHub ? "Selected tunnel unavailable" : "Browser-only · Local storage";
-  backendBridgeStatus.textContent = "Standalone browser mode · click Switch Tunnel to connect a hub";
-  if (savedHub) {
-    backendBridgeStatus.textContent = `Tunnel ${savedHub} unreachable — check that the relay is running or switch tunnel`;
-    backendBridgeStatus.style.color = "#e2a965";
+  if (backendBridgeStatus) {
+    backendBridgeStatus.textContent = "Standalone browser mode · click Switch Tunnel to connect a hub";
+    if (savedHub) {
+      backendBridgeStatus.textContent = `Tunnel ${savedHub} unreachable — check that the relay is running or switch tunnel`;
+      backendBridgeStatus.style.color = "#e2a965";
+    }
   }
   refreshHubConnectorUI();
-  ffmpegStatus.textContent = "Browser mode: direct snapshot feeds available";
+  if (ffmpegStatus) {
+    ffmpegStatus.textContent = "Browser mode: direct snapshot feeds available";
+  }
 
   if (activeAccountSession) {
     updateAuthUI(true, activeAccountSession.username);

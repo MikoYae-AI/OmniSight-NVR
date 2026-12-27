@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="./static/css/style.css?v=5.0.0">
   <link rel="stylesheet" href="./static/css/refined.css?v=5.0.0">
   <link rel="stylesheet" href="./static/css/vms.css?v=6.5.0">
-  <link rel="stylesheet" href="./static/css/ios27.css?v=27.3.5">
+  <link rel="stylesheet" href="./static/css/ios27.css?v=27.3.6">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js" defer></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js" defer></script>
@@ -343,48 +343,6 @@
         </div>
       </div>
     </header>
-
-    <!-- Collapsible overview drawer (collapsed by default so cameras own the viewport) -->
-    <div class="hero-toggle-bar">
-      <button type="button" class="btn-hero-toggle" id="btnToggleHero" title="Toggle Dashboard Overview">
-        <span id="heroToggleIcon">⌄</span> <span id="heroToggleText">Overview</span>
-      </button>
-    </div>
-    <section class="dashboard-hero collapsed" id="dashboardHero" aria-labelledby="dashboardTitle">
-      <div class="hero-copy">
-        <p class="hero-kicker"><span class="hero-kicker-mark" aria-hidden="true"></span>  OMNISIGHT DIRECTORY <span class="hero-kicker-divider">/</span> 24/7 HIGH-RES 1080P SENTRY</p>
-        <h2 id="dashboardTitle">Every angle, <em>in view.</em></h2>
-        <p class="hero-description">Multi-account surveillance matrix with automatic owner Raspberry Pi tunnel routing, per-user custom tunnel selection, and Zero-IE hardware control.</p>
-        <div class="apple-directory-bar" aria-label="OmniSight NVR Directory">
-          <a class="dir-pill dir-pill-tailscale hidden" id="heroTailscaleDirLink" href="http://192.168.1.7:8080/OmniSight-NVR/" target="_blank" rel="noopener" title="Open OmniSight-NVR on Pi Relay IP">🍓 Pi Relay · 192.168.1.7:8080</a>
-          <button type="button" class="dir-pill dir-pill-ie" onclick="if(typeof openCameraIePortal==='function'){openCameraIePortal('cam-hikvision-13');}else{window.location.href='/api/cameras/cam-hikvision-13/ie-portal';}" title="Launch Internet Explorer / Edge IE Mode & WebComponents ActiveX Portal">🪟 IE / ActiveX Portal</button>
-          <a class="dir-pill" href="/api/cameras/cam-hikvision-13/ie-plugin" download="WebComponents.exe" title="Download official Hikvision WebComponents.exe ActiveX installer">⬇ WebComponents.exe</a>
-          <span class="dir-pill dir-pill-24x7" title="24/7 Continuous Full HD 1920x1080 Hardware Monitoring Active">🟢 24/7 1080p High-Res Active</span>
-        </div>
-      </div>
-      <aside class="hero-aside" aria-label="Dashboard summary">
-        <div class="hero-mode-row">
-          <span class="hero-live-indicator" aria-hidden="true"></span>
-          <div>
-            <span class="hero-metric-label">CONNECTION MODE</span>
-            <strong class="hero-mode-value" id="heroConnectionLabel">BROWSER MODE</strong>
-          </div>
-        </div>
-        <div class="hero-metrics">
-          <div class="hero-metric">
-            <span class="hero-metric-label">CAMERAS</span>
-            <strong id="heroCameraCount">00</strong>
-          </div>
-          <span class="hero-metric-divider" aria-hidden="true"></span>
-          <div class="hero-metric">
-            <span class="hero-metric-label">LAYOUT</span>
-            <strong id="heroLayoutLabel">2×2</strong>
-          </div>
-        </div>
-        <p class="hero-aside-caption">LOCAL BY DESIGN <span>·</span> PRIVATE BY DEFAULT</p>
-      </aside>
-    </section>
-
 
       <!-- WORKSPACE 1: LIVE VIEW -->
       <section class="vms-view" id="vmsViewLive" aria-label="Live View">
@@ -1052,44 +1010,7 @@
           </div>
         </div>
       </section>
-
-    <footer class="app-footer">
-      <div class="footer-meta">
-        <span>OmniSight Core v1.1.0</span>
-        <span class="divider">|</span>
-        <span id="backendBridgeStatus">GitHub Pages Deployment (mikoyae-ai.github.io)</span>
-        <span class="divider">|</span>
-        <span id="ffmpegStatus">ActiveX / IE Emulation: Ready</span>
-      </div>
-      <div class="footer-links">
-        <span class="quote">"Right here, right now... every camera brought into obedience."</span>
-      </div>
-    </footer>
     </div>
-
-    <!-- Native iOS Mobile Tab Bar -->
-    <nav class="mobile-tab-bar" id="mobileTabBar">
-      <button class="mobile-tab-btn active" id="mTabFeeds" title="Cameras">
-        <span class="m-tab-icon">📹</span>
-        <span class="m-tab-label">Feeds</span>
-      </button>
-      <button class="mobile-tab-btn" id="mTabAdd" title="Add Camera">
-        <span class="m-tab-icon">➕</span>
-        <span class="m-tab-label">Add Cam</span>
-      </button>
-      <button class="mobile-tab-btn" id="mTabScan" title="Scan Network">
-        <span class="m-tab-icon">⚡</span>
-        <span class="m-tab-label">Discovery</span>
-      </button>
-      <button class="mobile-tab-btn" id="mTabGallery" title="Snapshots">
-        <span class="m-tab-icon">🖼️</span>
-        <span class="m-tab-label">Gallery</span>
-      </button>
-      <button class="mobile-tab-btn" id="mTabMore" title="More Tools">
-        <span class="m-tab-icon">☰</span>
-        <span class="m-tab-label">Menu</span>
-      </button>
-    </nav>
   </div>
 
   <!-- MODAL: System Login -->
@@ -2296,6 +2217,6 @@
       }
     })();
   </script>
-  <script src="./static/js/app.js?v=27.3.5"></script>
+  <script src="./static/js/app.js?v=27.3.6"></script>
 </body>
 </html>
