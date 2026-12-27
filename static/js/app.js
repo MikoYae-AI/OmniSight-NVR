@@ -4162,18 +4162,22 @@ function drawTacticalFallback(container, cam, message) {
   }
 }
 
-// Double click to focus single camera
+// HomeKit-style focus: clicking another camera switches 1x1 directly to it; clicking active 1x1 toggles 2x2 grid
+function focusCamera(camId) {
+  const camIndex = cameras.findIndex(c => c.id === camId);
+  if (camIndex > 0) {
+    const [focusCam] = cameras.splice(camIndex, 1);
+    cameras.unshift(focusCam);
+  }
+  setLayout("1x1");
+  renderGrid();
+}
+
 function toggleFocus(camId) {
-  if (currentLayout === "1x1") {
+  if (currentLayout === "1x1" && cameras[0] && cameras[0].id === camId) {
     setLayout("2x2");
   } else {
-    setLayout("1x1");
-    const camIndex = cameras.findIndex(c => c.id === camId);
-    if (camIndex > -1) {
-      const [focusCam] = cameras.splice(camIndex, 1);
-      cameras.unshift(focusCam);
-      renderGrid();
-    }
+    focusCamera(camId);
   }
 }
 
@@ -7425,7 +7429,7 @@ function updateOverseerTelemetry(camList) {
   healthList.querySelectorAll("[data-ov-cam]").forEach((row) => {
     row.addEventListener("click", () => {
       const cid = row.dataset.ovCam;
-      if (cid) toggleFocus(cid);
+      if (cid) focusCamera(cid);
     });
   });
 }

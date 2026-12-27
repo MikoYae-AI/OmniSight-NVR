@@ -634,37 +634,80 @@ body.theme-field {
   box-shadow: none !important;
 }
 
-/* ── Apple HomeKit Secure Video: Pure Full-Bleed Camera Window ───────────── */
+/* ── Apple HomeKit Secure Video: Natural 16:9 Widescreen Framing ─────────── */
+/* Matches 1280x720 (16:9) natively so Fill Window has ZERO black bars AND ZERO zoom-cropping */
 .live-stage-shell {
-  gap: 12px;
+  gap: 14px;
+  align-items: start;
 }
 
 .grid-viewport {
-  padding: 0 !important;
+  padding: 2px 0 16px !important;
   background: transparent !important;
 }
 
 .camera-grid {
-  gap: 10px !important;
+  gap: 14px !important;
+  align-content: start !important;
 }
 
 .camera-grid.grid-1x1 {
   grid-template-columns: minmax(0, 1fr) !important;
-  grid-template-rows: minmax(calc(100dvh - 134px), 1fr) !important;
-  grid-auto-rows: minmax(calc(100dvh - 134px), 1fr) !important;
+  grid-template-rows: auto !important;
+  grid-auto-rows: auto !important;
+  justify-items: center;
+}
+
+.camera-grid.grid-1x1 .camera-card {
+  width: 100% !important;
+  max-width: min(100%, calc((100dvh - 156px) * 16 / 9)) !important;
+  height: auto !important;
+  aspect-ratio: 16 / 9 !important;
 }
 
 .camera-grid.grid-2x2 {
-  grid-auto-rows: minmax(calc((100dvh - 146px) / 2), 1fr) !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  grid-auto-rows: auto !important;
 }
 
-/* Enforce Fill-Window (object-fit: cover) by default across Live, Playback & Preview */
+.camera-grid.grid-3x3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  grid-auto-rows: auto !important;
+}
+
+.camera-grid.grid-4x4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  grid-auto-rows: auto !important;
+}
+
+.camera-card {
+  position: relative !important;
+  width: 100% !important;
+  height: auto !important;
+  aspect-ratio: 16 / 9 !important;
+  border-radius: 18px !important;
+  overflow: hidden !important;
+  background: #000000 !important;
+  border: 1px solid var(--ap-hairline) !important;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28) !important;
+}
+
+:root[data-apple-theme="light"] .camera-card {
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.10) !important;
+}
+
 .video-container {
-  max-height: none !important;
+  position: relative !important;
+  width: 100% !important;
   height: 100% !important;
-  aspect-ratio: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  aspect-ratio: 16 / 9 !important;
+  overflow: hidden !important;
+  background: #000000 !important;
 }
 
+/* Fill 16:9 card edge-to-edge natively (zero zoom distortion, zero letterbox bars) */
 .video-container .video-feed,
 .video-container img.video-feed,
 .video-container video.video-feed,
@@ -683,15 +726,6 @@ body.video-fit-contain .video-container canvas.video-feed,
 body.video-fit-contain .playback-viewport img,
 body.video-fit-contain .cfg-live-preview-box img {
   object-fit: contain !important;
-}
-
-.camera-card {
-  position: relative !important;
-  border-radius: 20px !important;
-  overflow: hidden !important;
-  background: #000000 !important;
-  border: 1px solid var(--ap-hairline) !important;
-  box-shadow: none !important;
 }
 
 /* Float Header Transparently OVER the Video (No Top Bar Chrome!) */
