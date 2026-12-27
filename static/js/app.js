@@ -7474,12 +7474,15 @@ function renderHomekitStatus(data) {
       </div>`;
   }
 
-  if (!cams.length && !html) {
+  const coveredByPro = new Set(pro && pro.running && pro.camera_id ? [pro.camera_id] : []);
+  const remainingCams = cams.filter((c) => !coveredByPro.has(c.camera_id) && c.supported);
+
+  if (!remainingCams.length && !html) {
     grid.innerHTML = `<div class="hk-banner-note">Add a live IP camera first to export it to Apple HomeKit.</div>`;
     return;
   }
 
-  grid.innerHTML = html + cams.map((c) => {
+  grid.innerHTML = html + remainingCams.map((c) => {
     const stateLabel = !c.supported
       ? "Simulated (RTSP required for HomeKit)"
       : (c.paired ? `Paired with Apple Home (${c.pairing_count})` : (c.enabled ? "Ready to Pair in Apple Home" : "Disabled"));
