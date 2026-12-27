@@ -303,6 +303,10 @@ class HomeKitBridgeManager:
             f'  listen: ":{int(self._state.get("api_port", 1984))}"',
             "rtsp:",
             f'  listen: ":{int(self._state.get("rtsp_port", 8554))}"',
+            "ffmpeg:",
+            '  rtsp: "-fflags nobuffer -flags low_delay -probesize 512k -analyzeduration 500000 -timeout 10000000 -user_agent go2rtc/ffmpeg -rtsp_transport tcp -i {input}"',
+            '  h264: "-codec:v libx264 -g:v 25 -preset:v ultrafast -tune:v zerolatency -profile:v main -level:v 4.0 -pix_fmt yuv420p -bf 0 -b:v 1200k -maxrate 1500k -bufsize 1500k"',
+            '  opus: "-codec:a libopus -application:a lowdelay -ac 1 -ar 16000 -b:a 24k"',
             "streams:",
         ]
 
@@ -322,11 +326,9 @@ class HomeKitBridgeManager:
             primary_rtsp = sources[0]
             snap_source = self._build_snapshot_source(cam)
             lines.append(f"  {stream_key}:")
-            for src in sources:
-                lines.append(f"    - {_yaml_quote(src)}")
-            # Transcode camera audio (e.g., Hikvision G726-16 / PCMU) directly from RTSP to Opus
-            # (reading directly from RTSP avoids go2rtc's NUT pipe rejecting G726-16).
-            lines.append(f"    - {_yaml_quote(f'ffmpeg:{primary_rtsp}#audio=opus')}")
+            # Produce Apple HomeKit-strict H.264 (Main/L4.0, 0 B-frames, 1s GOP) + Mono 16kHz Opus
+            # on-demand directly from RTSP so iOS AVFoundation decodes live video smoothly.
+            lines.append(f"    - {_yaml_quote(f'ffmpeg:{primary_rtsp}#video=h264#audio=opus')}")
             # Provide a fast JPEG/MJPEG snapshot source so Apple Home tiles refresh live every ~10s
             if snap_source:
                 lines.append(f"    - {_yaml_quote(snap_source)}")
