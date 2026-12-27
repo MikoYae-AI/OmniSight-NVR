@@ -309,22 +309,36 @@ body.theme-field {
 /* ── Main Column & Single Clean Apple Toolbar ────────────────────────────── */
 .vms-main-column {
   background: var(--ap-canvas) !important;
-  padding: 10px 14px 12px 14px;
-  gap: 6px;
+  padding: 0 14px 14px 14px;
+  gap: 8px;
+  min-width: 0;
+  position: relative;
+}
+
+.vms-view {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
 }
 
 .top-nav {
   position: sticky !important;
   top: 0 !important;
-  min-height: 48px !important;
-  padding: 6px 4px !important;
-  background: transparent !important;
+  z-index: 500 !important;
+  min-height: 52px !important;
+  padding: 10px 4px 8px !important;
+  background: var(--ap-glass-bg) !important;
   border: 0 !important;
   border-bottom: 1px solid var(--ap-hairline) !important;
   border-radius: 0 !important;
   box-shadow: none !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat)) !important;
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat)) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-wrap: nowrap !important;
+  gap: 10px 14px !important;
 }
 
 .top-nav .fox-emblem {
@@ -332,8 +346,70 @@ body.theme-field {
 }
 
 .brand-section {
-  gap: 12px !important;
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  display: flex !important;
   align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 10px !important;
+}
+
+.top-controls {
+  flex: 0 1 auto !important;
+  min-width: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  flex-wrap: nowrap !important;
+  gap: 8px !important;
+}
+
+.control-group {
+  flex: 0 0 auto !important;
+}
+
+.action-buttons {
+  flex: 0 0 auto !important;
+  flex-wrap: nowrap !important;
+  justify-content: flex-end !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+
+.auth-controls {
+  flex: 0 0 auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+
+.user-menu {
+  display: inline-flex !important;
+  align-items: center !important;
+  flex-wrap: nowrap !important;
+  gap: 6px !important;
+}
+
+.user-menu.hidden {
+  display: none !important;
+}
+
+.tools-dropdown-wrap {
+  position: relative !important;
+  z-index: 520 !important;
+}
+
+.tools-popover {
+  position: absolute !important;
+  top: calc(100% + 8px) !important;
+  right: 0 !important;
+  left: auto !important;
+  z-index: 700 !important;
+  width: min(296px, calc(100vw - 24px)) !important;
+  max-height: min(76dvh, 540px) !important;
+  overflow-y: auto !important;
 }
 
 .brand-title {
@@ -549,6 +625,8 @@ body.theme-field {
   display: inline-flex !important;
   align-items: center;
   gap: 7px;
+  max-width: 58%;
+  min-width: 0;
   padding: 5px 11px;
   border-radius: 999px;
   background: rgba(28, 28, 30, 0.56);
@@ -572,19 +650,31 @@ body.theme-field {
 /* Reveal Top-Right Icon Actions Only on Hover (Like Apple Home / TV) */
 .camera-card .card-actions {
   opacity: 0;
-  pointer-events: auto;
+  pointer-events: none;
+  flex-wrap: nowrap !important;
+  max-width: 40%;
+  overflow: hidden;
   padding: 3px;
   border-radius: 999px;
-  background: rgba(28, 28, 30, 0.58);
+  background: rgba(28, 28, 30, 0.64);
   border: 0.5px solid rgba(255, 255, 255, 0.18);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
   backdrop-filter: blur(20px) saturate(180%);
-  transition: opacity 0.2s var(--ios-spring);
+  transition: opacity 0.18s var(--ios-spring);
 }
 
 .camera-card:hover .card-actions,
 .camera-card:focus-within .card-actions {
   opacity: 1;
+  pointer-events: auto;
+}
+
+/* On dense 3x3 / 4x4 grids, prevent top icon strip from crowding the camera name */
+.grid-3x3 .camera-card .card-actions,
+.grid-4x4 .camera-card .card-actions,
+.grid-3x3 .video-overlay-hud,
+.grid-4x4 .video-overlay-hud {
+  display: none !important;
 }
 
 .vms-card-icon {
@@ -620,6 +710,7 @@ body.theme-field {
   font-size: 11px !important;
   font-weight: 550 !important;
   color: #ffffff !important;
+  transition: opacity 0.18s ease !important;
 }
 
 .video-live-osd-dot {
@@ -642,18 +733,37 @@ body.theme-field {
   font-size: 11px !important;
   font-weight: 500 !important;
   color: rgba(255, 255, 255, 0.88) !important;
+  transition: opacity 0.18s ease !important;
+}
+
+/* Fade out bottom metadata pills when hover dock appears so NOTHING ever stacks! */
+.camera-card:hover .video-live-osd-left,
+.camera-card:hover .video-overlay-hud,
+.camera-card:focus-within .video-live-osd-left,
+.camera-card:focus-within .video-overlay-hud {
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 
 /* Floating Apple Liquid Glass Control Pill (Center-Bottom on Hover) */
 .video-hover-dock {
   bottom: 14px !important;
+  max-width: calc(100% - 24px) !important;
+  overflow-x: auto !important;
+  white-space: nowrap !important;
   padding: 4px 6px !important;
   border-radius: 999px !important;
-  background: rgba(32, 32, 34, 0.68) !important;
+  background: rgba(32, 32, 34, 0.72) !important;
   border: 0.5px solid rgba(255, 255, 255, 0.22) !important;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42) !important;
   -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
   backdrop-filter: blur(28px) saturate(190%) !important;
+  pointer-events: none;
+}
+
+.camera-card:hover .video-hover-dock,
+.video-hover-dock:focus-within {
+  pointer-events: auto;
 }
 
 .dock-btn {
@@ -845,8 +955,17 @@ body.theme-field {
 }
 
 /* ── Apple Sheets, Popovers & iCloud-Style Account Sign-In ───────────────── */
+.modal-overlay {
+  z-index: 2500 !important;
+}
+
+.ptz-overlay-panel {
+  z-index: 1500 !important;
+}
+
 .tools-popover,
 .gate-card,
+.modal-dialog,
 .modal-content,
 .mobile-menu-sheet {
   border-radius: 22px !important;
@@ -856,6 +975,14 @@ body.theme-field {
   -webkit-backdrop-filter: blur(36px) saturate(190%) !important;
   backdrop-filter: blur(36px) saturate(190%) !important;
   color: var(--ap-label) !important;
+}
+
+.modal-dialog .modal-content {
+  border: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 .tools-item {
@@ -889,11 +1016,26 @@ body.theme-field {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
 }
 
-/* ── Responsive iOS Floating Bottom Tab Bar ──────────────────────────────── */
-@media (max-width: 960px) {
+/* ── Responsive iOS Floating Bottom Tab Bar (Aligned at 1024px — Zero Dead Zone) */
+@media (max-width: 1180px) {
+  .top-nav .route-pill {
+    display: none !important;
+  }
+}
+
+@media (max-width: 1024px) {
+  body,
+  body.theme-field {
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+  }
+
   .app-container {
     grid-template-columns: minmax(0, 1fr) !important;
+    height: auto !important;
+    min-height: 100dvh !important;
   }
+
   .vms-sidebar {
     position: fixed !important;
     top: auto !important;
@@ -902,30 +1044,64 @@ body.theme-field {
     right: 12px !important;
     margin: 0 !important;
     height: auto !important;
+    min-height: 0 !important;
+    z-index: 450 !important;
     border-radius: 999px !important;
     padding: 6px 8px !important;
     flex-direction: row !important;
     justify-content: center !important;
+    align-items: center !important;
     overflow-x: auto !important;
+    overflow-y: hidden !important;
   }
+
+  .vms-sidebar > div {
+    display: flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+    width: auto !important;
+  }
+
   .vms-brand,
   .vms-nav-label,
   .vms-sidebar-footer,
   .vms-sidebar .vms-nav-group:nth-of-type(2) {
     display: none !important;
   }
+
   .vms-sidebar .vms-nav-group {
+    display: flex !important;
     flex-direction: row !important;
+    align-items: center !important;
     margin: 0 !important;
     gap: 4px !important;
   }
+
   .vms-nav-btn {
     width: auto !important;
     padding: 8px 12px !important;
     border-radius: 999px !important;
     white-space: nowrap !important;
+    flex: 0 0 auto !important;
   }
+
   .vms-main-column {
-    padding-bottom: 84px !important;
+    padding: 0 10px 88px 10px !important;
+  }
+
+  .top-nav {
+    flex-wrap: wrap !important;
+    padding: 8px 4px !important;
+    gap: 8px !important;
+  }
+
+  .top-controls {
+    flex-wrap: wrap !important;
+    justify-content: flex-end !important;
+  }
+
+  .tools-popover {
+    right: 0 !important;
+    max-width: calc(100vw - 24px) !important;
   }
 }
