@@ -239,10 +239,10 @@ const AUDIO_SAMPLE_RATE_HZ = {
   [AudioRecordingSamplerate.KHZ_48]: 48000,
 };
 
-// Studio-tuned real-time audio DSP calibrated to Hikvision DS-2CD2420F-IW's measured mic profile
-// (raw mean -41.9 dB, noise floor -42.4 dB -> denoised +14 dB SNR, zero clipping)
+// Clean floating-point audio DSP (zero clipping, gentle -8 dB noise floor reduction,
+// natural voice clarity without gating quiet sound into silence)
 const STUDIO_AUDIO_DSP =
-  "highpass=f=120,lowpass=f=7200,afftdn=nf=-40:nr=12:nt=w,equalizer=f=2800:t=q:w=1.2:g=3,acompressor=threshold=-28dB:ratio=3:attack=8:release=120:makeup=10dB,alimiter=limit=0.92:attack=5:release=50";
+  "aformat=sample_fmts=fltp,volume=0.85,highpass=f=110,lowpass=f=7000,afftdn=nf=-46:nr=8:nt=w,acompressor=threshold=-24dB:ratio=2.5:attack=10:release=140:makeup=5dB,alimiter=limit=0.90:attack=5:release=50";
 
 // ── Fragmented MP4 (fMP4) Prebuffer & Recording Engine for iCloud+ HKSV ────
 class Fmp4Prebuffer {
@@ -489,12 +489,12 @@ class OmniSightStreamingDelegate {
       const vPt = request.video.pt || 99;
       const aPt = request.audio.pt || 110;
       const aSr = (request.audio.sample_rate || 16) * 1000;
-      const aBr = Math.max(24, Math.min(48, request.audio.max_bit_rate || 32));
+      const aBr = Math.max(16, Math.min(24, request.audio.max_bit_rate || 24));
       const aPktTime = request.audio.packet_time || 20;
 
       // Pure -vcodec copy from Pi 3 zero-latency Baseline H.264 stream +
-      // clean 1:1 16kHz MP2L2 -> lowdelay Opus (steady monotonic PTS, zero async clock-warping).
-      // Note: Do NOT bind audioReturnPort on outgoing srtp:// because talkbackProc owns it for return audio.
+      // strictly bitrate-capped (<=24k) constrained-VBR Opus locked to real RTSP video timestamps
+      // (avoids asetpts A/V drift & SRTP bitrate dropouts that cause Apple Home to mute audio).
       const args = [
         "-hide_banner", "-loglevel", "warning",
         "-fflags", "+nobuffer+flush_packets", "-flags", "low_delay",
@@ -511,16 +511,16 @@ class OmniSightStreamingDelegate {
         "-srtp_out_params", videoKey,
         `srtp://${info.address}:${info.videoPort}?rtcpport=${info.videoPort}&pkt_size=1316`,
         "-map", "0:a:0?",
-        "-af", `${STUDIO_AUDIO_DSP},aresample=${aSr},asetpts=N/SR/TB`,
+        "-af", `${STUDIO_AUDIO_DSP},aresample=${aSr}:async=1000`,
         "-acodec", "libopus",
         "-application", "audio",
-        "-vbr", "on",
+        "-vbr", "constrained",
         "-compression_level", "5",
-        "-packet_loss", "5",
+        "-packet_loss", "10",
         "-frame_duration", String(aPktTime),
         "-ac", "1",
         "-ar", String(aSr),
-        "-b:a", `${Math.max(32, aBr)}k`,
+        "-b:a", `${aBr}k`,
         "-flush_packets", "1",
         "-payload_type", String(aPt),
         "-ssrc", String(info.audioSSRC),
