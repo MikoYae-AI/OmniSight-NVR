@@ -17,6 +17,9 @@ data/recordings/*
 !data/recordings/.gitkeep
 data/snapshots/*
 !data/snapshots/.gitkeep
+data/homekit_state.json
+data/go2rtc_homekit.yaml
+data/homekit_bridge.log
 
 # Logs
 *.log

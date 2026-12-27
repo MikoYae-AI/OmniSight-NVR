@@ -6534,6 +6534,7 @@ const VMS_VIEW_TITLES = {
   playback: "Playback & Timeline",
   config: "Camera Configuration",
   cellular: "4G/5G SIM & App Cameras",
+  homekit: "Apple HomeKit",
   devices: "Devices & Tools"
 };
 
@@ -6584,6 +6585,7 @@ function switchVmsView(viewName, focusCamId = null) {
     playback: "vmsViewPlayback",
     config: "vmsViewConfig",
     cellular: "vmsViewCellular",
+    homekit: "vmsViewHomekit",
     devices: "vmsViewDevices"
   };
 
@@ -6614,6 +6616,10 @@ function switchVmsView(viewName, focusCamId = null) {
     loadSelectedCameraIntoConfig();
   }
 
+  if (activeVmsView === "homekit") {
+    loadHomekitStatus();
+  }
+
   if (activeVmsView === "devices") {
     renderVmsDevicesTable();
   }
@@ -6635,6 +6641,10 @@ function syncVmsCameraSelectors(preferredCamId = null) {
       sel.value = ordered[0].id;
     }
   }
+  if (activeVmsView === "homekit") {
+    loadHomekitStatus();
+  }
+
   if (activeVmsView === "devices") {
     renderVmsDevicesTable();
   }
@@ -7333,6 +7343,184 @@ function initVmsWorkspaces() {
 
   // ── Apple iOS 27.3.1 Liquid Glass Transparency Slider (Clear <-> Balanced <-> Tinted)
   initIos27LiquidGlass();
+  initHomekitViewBindings();
+}
+
+let lastHomekitStatus = null;
+
+function initHomekitViewBindings() {
+  document.getElementById("btnHkToggleBridge")?.addEventListener("click", async () => {
+    if (!localApiAvailable) {
+      showNotification("Connect to your OmniSight hub to control the Apple HomeKit bridge.", "error");
+      return;
+    }
+    const endpoint = lastHomekitStatus?.running ? "/api/homekit/stop" : "/api/homekit/start";
+    try {
+      const res = await authFetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const data = await res.json();
+      renderHomekitStatus(data);
+      showNotification(data.running ? "Apple HomeKit bridge is live on your LAN!" : "Apple HomeKit bridge stopped.", data.running ? "success" : "info");
+    } catch (e) {
+      showNotification("Failed to toggle Apple HomeKit bridge.", "error");
+    }
+  });
+
+  document.getElementById("btnHkRefresh")?.addEventListener("click", loadHomekitStatus);
+
+  document.getElementById("btnHkResetAll")?.addEventListener("click", async () => {
+    if (!localApiAvailable) return;
+    if (!confirm("Reset all Apple HomeKit pairings and generate fresh setup QR codes?")) return;
+    try {
+      const res = await authFetch("/api/homekit/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const data = await res.json();
+      renderHomekitStatus(data);
+      showNotification("Apple HomeKit pairings reset — scan the fresh QR code in Apple Home.", "success");
+    } catch (e) {}
+  });
+}
+
+async function loadHomekitStatus() {
+  const grid = document.getElementById("hkCardsGrid");
+  if (!localApiAvailable) {
+    if (grid) {
+      grid.innerHTML = `<div class="hk-banner-note">Connect to your local OmniSight hub (<code>http://192.168.1.7:8080</code> or tunnel) to manage native Apple HomeKit HAP pairing.</div>`;
+    }
+    return;
+  }
+  try {
+    const res = await authFetch("/api/homekit/status");
+    if (!res.ok) return;
+    const data = await res.json();
+    renderHomekitStatus(data);
+  } catch (e) {}
+}
+
+function renderHomekitStatus(data) {
+  lastHomekitStatus = data;
+  const pill = document.getElementById("hkBridgeStatusPill");
+  const meta = document.getElementById("hkBridgeMeta");
+  const toggleBtn = document.getElementById("btnHkToggleBridge");
+  const note = document.getElementById("hkBannerNote");
+  const grid = document.getElementById("hkCardsGrid");
+
+  if (pill) {
+    pill.className = "hk-status-pill " + (data.running ? "running" : (data.available ? "" : "warn"));
+    pill.textContent = data.running
+      ? `Broadcasting on ${data.lan_ip || "LAN"}`
+      : (data.available ? "Stopped" : "go2rtc Binary Missing");
+  }
+  if (meta) {
+    meta.textContent = data.running
+      ? `HAP mDNS Active · RTSP :${data.rtsp_port || 8554} · Uptime ${Math.round(data.uptime_sec || 0)}s`
+      : "Native HAP · H.264 SRTP · Bonjour mDNS";
+  }
+  if (toggleBtn) {
+    toggleBtn.textContent = data.running ? "Stop HomeKit" : "Start HomeKit";
+  }
+  if (note && data.last_error) {
+    note.innerHTML = `<strong>HomeKit Notice:</strong> ${escapeHtml(data.last_error)}`;
+  } else if (note) {
+    note.innerHTML = `Open the <strong>Home</strong> app on your iPhone, iPad, or Mac → tap <strong>+</strong> → <strong>Add Accessory</strong> → scan any camera's HomeKit QR code below or tap <em>More options…</em> and enter its 8-digit setup code. Make sure your Apple device is on the same Wi-Fi LAN (<code>${escapeHtml(data.lan_ip || "192.168.1.x")}</code>).`;
+  }
+
+  if (!grid) return;
+  const cams = Array.isArray(data.cameras) ? data.cameras : [];
+  if (!cams.length) {
+    grid.innerHTML = `<div class="hk-banner-note">Add a live IP camera first to export it to Apple HomeKit.</div>`;
+    return;
+  }
+
+  grid.innerHTML = cams.map((c) => {
+    const stateLabel = !c.supported
+      ? "Simulated (RTSP required for HomeKit)"
+      : (c.paired ? `Paired with Apple Home (${c.pairing_count})` : (c.enabled ? "Ready to Pair in Apple Home" : "Disabled"));
+    const qrHtml = c.qr_svg_url
+      ? `<img src="${c.qr_svg_url}" alt="Apple HomeKit QR Code for ${escapeHtml(c.name)}">`
+      : `<span style="font-size:10px;color:#636366;text-align:center;">Use 8-digit PIN</span>`;
+
+    return `
+      <div class="hk-cam-card" data-hk-cam="${escapeHtml(c.camera_id)}">
+        <div class="hk-cam-top">
+          <div>
+            <strong>${escapeHtml(c.name)}</strong>
+            <span>${escapeHtml(stateLabel)}</span>
+          </div>
+          <label class="config-toggle-row" style="padding:0;background:transparent!important;">
+            <input type="checkbox" class="hk-enable-toggle" data-hk-cam="${escapeHtml(c.camera_id)}" ${c.enabled ? "checked" : ""} ${!c.supported ? "disabled" : ""} aria-label="Publish ${escapeHtml(c.name)} to Apple HomeKit">
+          </label>
+        </div>
+
+        ${c.supported ? `
+        <div class="hk-label-sticker">
+          <div class="hk-label-left">
+            <div class="hk-home-badge">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1d1d1f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 20v-9.5z"/><path d="M9 21.5V14h6v7.5"/></svg>
+              <span>HomeKit</span>
+            </div>
+            <div class="hk-pin-digits">${escapeHtml(c.pin_formatted)}</div>
+            <div class="hk-setup-id">ID: ${escapeHtml(c.setup_id || "")} · ${escapeHtml(c.device_id || "")}</div>
+          </div>
+          <div class="hk-qr-box">${qrHtml}</div>
+        </div>
+
+        <div class="hk-cam-controls">
+          <div class="hk-pin-form">
+            <input type="text" class="hk-pin-input" data-hk-pin-for="${escapeHtml(c.camera_id)}" value="${escapeHtml(c.pin_formatted)}" maxlength="10" placeholder="195-50-224">
+            <button type="button" class="btn-action btn-secondary hk-save-pin-btn" data-hk-cam="${escapeHtml(c.camera_id)}">Set PIN</button>
+          </div>
+          <button type="button" class="btn-action btn-secondary hk-reset-cam-btn" data-hk-cam="${escapeHtml(c.camera_id)}">Reset Pairing</button>
+        </div>` : ""}
+      </div>`;
+  }).join("");
+
+  grid.querySelectorAll(".hk-enable-toggle").forEach((el) => {
+    el.addEventListener("change", async () => {
+      const cid = el.dataset.hkCam;
+      try {
+        const res = await authFetch("/api/homekit/camera", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ camera_id: cid, enabled: el.checked })
+        });
+        const updated = await res.json();
+        renderHomekitStatus(updated);
+      } catch (e) {}
+    });
+  });
+
+  grid.querySelectorAll(".hk-save-pin-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const cid = btn.dataset.hkCam;
+      const input = grid.querySelector(`.hk-pin-input[data-hk-pin-for="${cid}"]`);
+      if (!input) return;
+      try {
+        const res = await authFetch("/api/homekit/camera", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ camera_id: cid, pin: input.value })
+        });
+        const updated = await res.json();
+        renderHomekitStatus(updated);
+        showNotification("HomeKit setup PIN updated!", "success");
+      } catch (e) {}
+    });
+  });
+
+  grid.querySelectorAll(".hk-reset-cam-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const cid = btn.dataset.hkCam;
+      try {
+        const res = await authFetch("/api/homekit/reset", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ camera_id: cid })
+        });
+        const updated = await res.json();
+        renderHomekitStatus(updated);
+        showNotification("Camera HomeKit pairing reset.", "success");
+      } catch (e) {}
+    });
+  });
 }
 
 function applyIos27LiquidGlass(value) {

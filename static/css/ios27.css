@@ -1145,6 +1145,168 @@ body.video-fit-contain .cfg-live-preview-box img {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
 }
 
+/* ── Apple HomeKit Pairing Workspace & Authentic Setup Label Sticker ────── */
+.hk-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--ap-fill-tertiary);
+  color: var(--ap-label-secondary);
+}
+
+.hk-status-pill.running {
+  background: rgba(48, 209, 88, 0.16);
+  color: var(--ap-green);
+}
+
+.hk-status-pill.warn {
+  background: rgba(255, 159, 10, 0.16);
+  color: var(--ap-orange);
+}
+
+.hk-banner-note {
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--ap-surface);
+  border: 1px solid var(--ap-hairline);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ap-label-secondary);
+  margin-bottom: 14px;
+}
+
+.hk-banner-note strong {
+  color: var(--ap-label);
+}
+
+.hk-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 14px;
+}
+
+.hk-cam-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--ap-surface);
+  border: 1px solid var(--ap-hairline);
+}
+
+.hk-cam-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.hk-cam-top strong {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ap-label);
+}
+
+.hk-cam-top span {
+  display: block;
+  font-size: 11.5px;
+  color: var(--ap-label-secondary);
+}
+
+/* Official Apple HomeKit White Setup Sticker */
+.hk-label-sticker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: #ffffff;
+  color: #111111;
+  border: 2px solid #1d1d1f;
+  max-width: 320px;
+}
+
+.hk-label-left {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hk-home-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #1d1d1f;
+}
+
+.hk-pin-digits {
+  font-family: var(--ios-mono);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #000000;
+  line-height: 1.1;
+}
+
+.hk-setup-id {
+  font-family: var(--ios-mono);
+  font-size: 10px;
+  color: #636366;
+}
+
+.hk-qr-box {
+  width: 96px;
+  height: 96px;
+  flex: 0 0 96px;
+  display: grid;
+  place-items: center;
+  background: #ffffff;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.hk-qr-box img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.hk-cam-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hk-pin-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hk-pin-input {
+  width: 112px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--ap-hairline-strong);
+  background: var(--ap-fill-quaternary);
+  color: var(--ap-label);
+  font-family: var(--ios-mono);
+  font-size: 12px;
+}
+
 /* ── Responsive iOS Floating Bottom Tab Bar (Aligned at 1024px — Zero Dead Zone) */
 @media (max-width: 1180px) {
   .top-nav .route-pill {

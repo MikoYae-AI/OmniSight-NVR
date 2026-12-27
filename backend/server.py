@@ -150,6 +150,7 @@ try:
     from .discovery import run_full_discovery, probe_camera_connection, list_system_webcams
     from .recorder import RecorderManager
     from .cloud_relay import CloudRelayManager
+    from .homekit_bridge import HomeKitBridgeManager, find_go2rtc_binary
 except (ImportError, ValueError):
     from config_manager import ConfigManager
     from stream_proxy import StreamManager, FFMPEG_BIN
@@ -157,6 +158,7 @@ except (ImportError, ValueError):
     from discovery import run_full_discovery, probe_camera_connection, list_system_webcams
     from recorder import RecorderManager
     from cloud_relay import CloudRelayManager
+    from homekit_bridge import HomeKitBridgeManager, find_go2rtc_binary
 
 STATIC_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "static"))
 SNAPSHOTS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data", "snapshots"))
@@ -166,6 +168,7 @@ config_manager = ConfigManager()
 stream_manager = StreamManager(config_manager)
 recorder_manager = RecorderManager(stream_manager)
 cloud_relay_manager = CloudRelayManager(port=8080)
+homekit_manager = HomeKitBridgeManager(DATA_DIR, config_manager)
 
 
 def verify_google_token(token: str, client_id: str = "") -> Optional[Dict[str, Any]]:
@@ -664,6 +667,11 @@ class OmniSightHandler(BaseHTTPRequestHandler):
             self.send_json(cams)
             return
 
+        # API: Apple HomeKit Bridge Status & Pairing QR Codes
+        if path == "/api/homekit/status":
+            self.send_json(homekit_manager.get_status())
+            return
+
         # API: Snapshots list
         if path == "/api/snapshots":
             snaps = recorder_manager.list_snapshots()
@@ -822,6 +830,34 @@ class OmniSightHandler(BaseHTTPRequestHandler):
                 self.send_json({"status": "ok", "message": "Password updated successfully"})
             else:
                 self.send_json({"error": "Invalid current password"}, 400)
+            return
+
+        # API: Apple HomeKit Bridge Controls (Start / Stop / Configure Camera / Reset Pairing)
+        if path == "/api/homekit/start":
+            self.send_json(homekit_manager.start())
+            return
+
+        if path == "/api/homekit/stop":
+            self.send_json(homekit_manager.stop())
+            return
+
+        if path == "/api/homekit/camera":
+            cam_id = str(body_data.get("camera_id") or "").strip()
+            if not cam_id:
+                self.send_json({"error": "camera_id is required"}, 400)
+                return
+            enabled = body_data.get("enabled")
+            pin = body_data.get("pin")
+            try:
+                status = homekit_manager.configure_camera(cam_id, enabled=enabled, pin=pin)
+                self.send_json(status)
+            except KeyError as exc:
+                self.send_json({"error": str(exc)}, 404)
+            return
+
+        if path == "/api/homekit/reset":
+            cam_id = str(body_data.get("camera_id") or "").strip() or None
+            self.send_json(homekit_manager.reset_pairing(cam_id))
             return
 
         # API: 4G Cloud Relay Toggle
@@ -1853,12 +1889,16 @@ def run_server(host: str = "0.0.0.0", port: int = 8080, enable_cloud: bool = Tru
     if enable_cloud:
         cloud_relay_manager.start()
 
+    if homekit_manager._state.get("enabled") and find_go2rtc_binary():
+        homekit_manager.start()
+
     server = ThreadingHTTPServer((host, port), OmniSightHandler)
     print("=" * 65)
     print(f"  ✦ OmniSight-NVR Universal Surveillance Hub Online ✦")
     print(f"  Local Web Dashboard: http://localhost:{port}")
     print(f"  Network Dashboard:   http://0.0.0.0:{port}")
     print(f"  4G Cloud Relay:      {'INITIALIZING' if enable_cloud else 'DISABLED'}")
+    print(f"  Apple HomeKit HAP:   {'ACTIVE (go2rtc)' if homekit_manager.is_running() else 'STANDBY'}")
     print(f"  Supported Hardware:  Hikvision, Dahua, Xiongmai (XM), Tapo,")
     print(f"                       Reolink, Yoosee, V380, and Generic ONVIF")
     print("=" * 65)
@@ -1867,6 +1907,7 @@ def run_server(host: str = "0.0.0.0", port: int = 8080, enable_cloud: bool = Tru
     except KeyboardInterrupt:
         print("\nShutting down OmniSight-NVR...")
     finally:
+        homekit_manager.stop()
         cloud_relay_manager.stop()
         server.shutdown()
 
