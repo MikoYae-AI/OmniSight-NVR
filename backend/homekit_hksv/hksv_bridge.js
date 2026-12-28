@@ -496,16 +496,16 @@ class OmniSightStreamingDelegate {
       const aBr = Math.max(16, Math.min(24, request.audio.max_bit_rate || 24));
       const aPktTime = request.audio.packet_time || 20;
 
-      // Ultra-low-latency direct UDP RTSP -> SRTP (-vcodec copy, muxdelay=0, muxpreload=0,
-      // flush_packets=1 on BOTH video & audio, zero -af lookahead buffer, 2.5ms Opus lowdelay).
+      // Lossless TCP RTSP (prevents 2.4 GHz Wi-Fi H.264 macroblock corruption) +
+      // zero-lag muxdelay=0/muxpreload=0 + flush_packets=1 on BOTH outputs + 350ms probe so audio ALWAYS attaches.
       const args = [
         "-hide_banner", "-loglevel", "warning",
         "-fflags", "+nobuffer+discardcorrupt+flush_packets",
         "-flags", "low_delay",
         "-avioflags", "direct",
         "-max_delay", "0",
-        "-probesize", "65536", "-analyzeduration", "50000",
-        "-rtsp_transport", "udp",
+        "-probesize", "262144", "-analyzeduration", "350000",
+        "-rtsp_transport", "tcp",
         "-i", CAM.rtspUrl,
         "-map", "0:v:0",
         "-vcodec", "copy",
