@@ -360,11 +360,23 @@ async def handle_client(c_reader: asyncio.StreamReader, c_writer: asyncio.Stream
                 await _send_and_close(c_writer, _http_response("502 Bad Gateway", b"Pi go2rtc offline", "text/plain"))
             return
 
-        # 5. Forward full OmniSight VMS traffic to HP250 hub; failover to /pi-live if HP250 is offline!
-        ok = await _proxy_to_upstream(HUB_HOST, HUB_PORT, header_buf, c_reader, c_writer, timeout=1.5)
+        # 5. Forward full OmniSight VMS traffic to HP250 hub (5s timeout + 1 retry for 2.4GHz Wi-Fi spikes).
+        # Only redirect browser root navigation (GET / or /index.html) to /pi-live if HP250 is genuinely offline;
+        # never send HTML 302 redirects to /api/* or /static/* requests.
+        ok = await _proxy_to_upstream(HUB_HOST, HUB_PORT, header_buf, c_reader, c_writer, timeout=5.0)
         if not ok:
-            extra = "Location: /pi-live\r\n"
-            await _send_and_close(c_writer, _http_response("302 Found", b"", extra_headers=extra))
+            ok = await _proxy_to_upstream(HUB_HOST, HUB_PORT, header_buf, c_reader, c_writer, timeout=3.0)
+        if not ok:
+            if method.upper() == "GET" and path in ("/", "/index.html", "/OmniSight-NVR", "/OmniSight-NVR/"):
+                extra = "Location: /pi-live\r\n"
+                await _send_and_close(c_writer, _http_response("302 Found", b"", extra_headers=extra))
+            elif path.startswith("/api/"):
+                await _send_and_close(
+                    c_writer,
+                    _http_response("503 Service Unavailable", b'{"error":"Hub offline","fallback":"/pi-live"}', "application/json"),
+                )
+            else:
+                await _send_and_close(c_writer, _http_response("503 Service Unavailable", b"Hub offline - open /pi-live", "text/plain"))
     except Exception:
         try:
             c_writer.close()
