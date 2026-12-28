@@ -504,7 +504,7 @@ class OmniSightStreamingDelegate {
         "-flags", "low_delay",
         "-avioflags", "direct",
         "-max_delay", "0",
-        "-probesize", "131072", "-analyzeduration", "150000",
+        "-probesize", "65536", "-analyzeduration", "50000",
         "-rtsp_transport", "udp",
         "-i", CAM.rtspUrl,
         "-map", "0:v:0",
@@ -577,20 +577,25 @@ class OmniSightStreamingDelegate {
       function openHikvisionSpeakerSocket() {
         if (talkbackOpening) return;
         talkbackOpening = true;
-        const audioPath = "/ISAPI/System/TwoWayAudio/channels/1/audioData";
         hikvisionIsapiRequest("PUT", "/ISAPI/System/TwoWayAudio/channels/1/open")
           .then((openRes) => {
-            console.log(`[HKSV-Talkback] Hikvision /open HTTP ${openRes.status}`);
+            const openXml = openRes.body ? openRes.body.toString("utf8") : "";
+            const sidMatch = openXml.match(/<sessionId>([^<]+)<\/sessionId>/i);
+            const hikSid = sidMatch ? sidMatch[1].trim() : "";
+            const audioPath = hikSid
+              ? `/ISAPI/System/TwoWayAudio/channels/1/audioData?sessionId=${encodeURIComponent(hikSid)}`
+              : "/ISAPI/System/TwoWayAudio/channels/1/audioData";
+            console.log(`[HKSV-Talkback] Hikvision /open HTTP ${openRes.status} (sessionId=${hikSid || "none"})`);
             return new Promise((resolve) => {
               const p = http.request({ host: CAM.ip, port: 80, path: audioPath, method: "PUT", timeout: 3000 }, (r) => {
                 r.resume();
-                resolve(r.headers["www-authenticate"] || "");
+                resolve({ audioPath, wwwAuth: r.headers["www-authenticate"] || "" });
               });
-              p.on("error", () => resolve(""));
+              p.on("error", () => resolve({ audioPath, wwwAuth: "" }));
               p.end();
             });
           })
-          .then((wwwAuth) => {
+          .then(({ audioPath, wwwAuth }) => {
             const authHeader = wwwAuth
               ? buildDigestAuth("PUT", audioPath, CAM.username, CAM.password, parseDigestHeader(wwwAuth))
               : "Basic " + Buffer.from(`${CAM.username}:${CAM.password}`).toString("base64");
@@ -600,11 +605,11 @@ class OmniSightStreamingDelegate {
                 `Host: ${CAM.ip}\r\n` +
                 `Authorization: ${authHeader}\r\n` +
                 `Content-Type: application/octet-stream\r\n` +
-                `Content-Length: 0\r\n` +
-                `Connection: keep-alive\r\n\r\n`;
+                `Content-Length: 2147483647\r\n` +
+                `Connection: close\r\n\r\n`;
               sock.write(reqHeaders);
               hikSock = sock;
-              console.log("[HKSV-Talkback] Speaker audioData stream OPEN -> Hikvision!");
+              console.log("[HKSV-Talkback] Speaker audioData stream OPEN -> Hikvision (streaming 2147483647)!");
               while (pendingAudioChunks.length) {
                 try { sock.write(pendingAudioChunks.shift()); } catch (e) { break; }
               }
