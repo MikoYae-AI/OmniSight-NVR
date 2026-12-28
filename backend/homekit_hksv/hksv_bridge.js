@@ -21,6 +21,7 @@ const crypto = require("crypto");
 const dgram = require("dgram");
 const fs = require("fs");
 const http = require("http");
+const net = require("net");
 const os = require("os");
 const path = require("path");
 const { URL } = require("url");
@@ -87,8 +88,9 @@ function loadCameraConfig() {
     ip,
     username,
     password,
-    rtspUrl: process.env.OMNISIGHT_HKSV_RTSP_URL || piRtsp,
-    fallbackRtspUrl: directRtsp,
+    // Pull directly from camera RTSP on LAN to eliminate extra Wi-Fi relay hops & minimize lag!
+    rtspUrl: process.env.OMNISIGHT_HKSV_RTSP_URL || directRtsp,
+    piRtspUrl: piRtsp,
     snapshotUrl: process.env.OMNISIGHT_HKSV_SNAP_URL || piSnap,
     pin: process.env.OMNISIGHT_HKSV_PIN || "482-91-635",
     mac: process.env.OMNISIGHT_HKSV_MAC || "A6:4C:91:20:7E:13",
@@ -239,8 +241,10 @@ const AUDIO_SAMPLE_RATE_HZ = {
   [AudioRecordingSamplerate.KHZ_48]: 48000,
 };
 
-// Clean floating-point audio DSP (zero clipping, gentle -8 dB noise floor reduction,
-// natural voice clarity without gating quiet sound into silence)
+// Zero-latency float32 live audio DSP (0ms lookahead — no FFT buffer delay, zero clipping)
+const LIVE_AUDIO_DSP =
+  "aformat=sample_fmts=fltp,highpass=f=120,lowpass=f=7000,volume=1.35,alimiter=limit=0.90:attack=2:release=40";
+// Recorded clip DSP (can afford gentle FFT denoiser since HKSV clips are buffered)
 const STUDIO_AUDIO_DSP =
   "aformat=sample_fmts=fltp,volume=0.85,highpass=f=110,lowpass=f=7000,afftdn=nf=-46:nr=8:nt=w,acompressor=threshold=-24dB:ratio=2.5:attack=10:release=140:makeup=5dB,alimiter=limit=0.90:attack=5:release=50";
 
@@ -492,14 +496,15 @@ class OmniSightStreamingDelegate {
       const aBr = Math.max(16, Math.min(24, request.audio.max_bit_rate || 24));
       const aPktTime = request.audio.packet_time || 20;
 
-      // Pure -vcodec copy from Pi 3 zero-latency Baseline H.264 stream +
-      // strictly bitrate-capped (<=24k) constrained-VBR Opus locked to real RTSP video timestamps
-      // (avoids asetpts A/V drift & SRTP bitrate dropouts that cause Apple Home to mute audio).
+      // Zero-latency direct RTSP -> SRTP (-vcodec copy, 0ms max_delay, 0ms audio filter lookahead,
+      // 2.5ms Opus lowdelay, constrained <=24k bitrate so Apple Home never drops audio).
       const args = [
         "-hide_banner", "-loglevel", "warning",
-        "-fflags", "+nobuffer+flush_packets", "-flags", "low_delay",
-        "-max_delay", "500000",
-        "-probesize", "256k", "-analyzeduration", "250000",
+        "-fflags", "+nobuffer+discardcorrupt+flush_packets",
+        "-flags", "low_delay",
+        "-avioflags", "direct",
+        "-max_delay", "0",
+        "-probesize", "32768", "-analyzeduration", "100000",
         "-rtsp_transport", "tcp",
         "-i", CAM.rtspUrl,
         "-map", "0:v:0",
@@ -511,11 +516,11 @@ class OmniSightStreamingDelegate {
         "-srtp_out_params", videoKey,
         `srtp://${info.address}:${info.videoPort}?rtcpport=${info.videoPort}&pkt_size=1316`,
         "-map", "0:a:0?",
-        "-af", `${STUDIO_AUDIO_DSP},aresample=${aSr}:async=1000`,
+        "-af", `${LIVE_AUDIO_DSP},aresample=${aSr}:async=1000`,
         "-acodec", "libopus",
-        "-application", "audio",
+        "-application", "lowdelay",
         "-vbr", "constrained",
-        "-compression_level", "5",
+        "-compression_level", "0",
         "-packet_loss", "10",
         "-frame_duration", String(aPktTime),
         "-ac", "1",
@@ -538,61 +543,106 @@ class OmniSightStreamingDelegate {
         }
       });
 
-      // Return Two-Way Audio listener (receives iPhone Talkback SRTP on audioReturnPort)
+      // Return Two-Way Audio listener (binds 0.0.0.0 so iPhone LAN SRTP packets actually arrive!)
+      // Encodes iPhone Opus talkback -> 16kHz 64kbps MP2 matching Hikvision TwoWayAudioChannel.
       const returnSdp = [
         "v=0",
-        "o=- 0 0 IN IP4 127.0.0.1",
+        "o=- 0 0 IN IP4 0.0.0.0",
         "s=HomeKit Talkback",
-        "c=IN IP4 127.0.0.1",
+        "c=IN IP4 0.0.0.0",
         "t=0 0",
         `m=audio ${info.audioReturnPort} RTP/AVP ${aPt}`,
         `a=rtpmap:${aPt} opus/48000/2`,
+        `a=fmtp:${aPt} minptime=10;useinbandfec=1`,
         `a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:${audioKey}`,
       ].join("\r\n");
 
       const talkbackProc = spawn(
         FFMPEG_BIN,
         [
-          "-hide_banner", "-loglevel", "error",
+          "-hide_banner", "-loglevel", "warning",
+          "-fflags", "+nobuffer+flush_packets",
+          "-flags", "low_delay",
           "-protocol_whitelist", "pipe,udp,rtp,crypto,srtp",
           "-f", "sdp", "-i", "pipe:0",
-          "-acodec", "pcm_mulaw", "-ar", "8000", "-ac", "1",
-          "-f", "mulaw", "pipe:1",
+          "-acodec", "mp2", "-ar", "16000", "-ac", "1", "-b:a", "64k",
+          "-f", "mp2", "pipe:1",
         ],
-        { stdio: ["pipe", "pipe", "ignore"] }
+        { stdio: ["pipe", "pipe", "pipe"] }
       );
+      talkbackProc.stderr.on("data", (d) => {
+        const msg = d.toString().trim();
+        if (msg && !msg.includes("Non-monotonous")) {
+          console.log(`[HKSV-Talkback-FFmpeg] ${msg.slice(0, 180)}`);
+        }
+      });
       try {
         talkbackProc.stdin.write(returnSdp);
         talkbackProc.stdin.end();
       } catch (e) {}
 
-      // Pipe talkback PCMU audio to Hikvision TwoWayAudio ISAPI when packets arrive
-      let talkbackActive = false;
-      let hikAudioReq = null;
-      talkbackProc.stdout.on("data", (pcmChunk) => {
-        if (!talkbackActive) {
-          talkbackActive = true;
-          hikvisionIsapiRequest("PUT", "/ISAPI/System/TwoWayAudio/channels/1/open").then(() => {
-            hikAudioReq = http.request({
-              host: CAM.ip,
-              port: 80,
-              path: "/ISAPI/System/TwoWayAudio/channels/1/audioData",
-              method: "PUT",
-              headers: {
-                "Content-Type": "application/octet-stream",
-                Authorization: "Basic " + Buffer.from(`${CAM.username}:${CAM.password}`).toString("base64"),
-              },
+      // Pipe iPhone talkback MP2 frames to Hikvision speaker via Digest-auth unchunked raw socket PUT
+      let talkbackOpening = false;
+      let hikSock = null;
+      let pendingAudioChunks = [];
+
+      function openHikvisionSpeakerSocket() {
+        if (talkbackOpening) return;
+        talkbackOpening = true;
+        const audioPath = "/ISAPI/System/TwoWayAudio/channels/1/audioData";
+        hikvisionIsapiRequest("PUT", "/ISAPI/System/TwoWayAudio/channels/1/open")
+          .then((openRes) => {
+            console.log(`[HKSV-Talkback] Hikvision /open HTTP ${openRes.status}`);
+            // Probe audioData once to grab a fresh Digest nonce
+            return new Promise((resolve) => {
+              const p = http.request({ host: CAM.ip, port: 80, path: audioPath, method: "PUT", timeout: 3000 }, (r) => {
+                r.resume();
+                resolve(r.headers["www-authenticate"] || "");
+              });
+              p.on("error", () => resolve(""));
+              p.end();
             });
-            hikAudioReq.on("error", () => {});
-            try { hikAudioReq.write(pcmChunk); } catch (e) {}
-          });
-        } else if (hikAudioReq) {
-          try { hikAudioReq.write(pcmChunk); } catch (e) {}
+          })
+          .then((wwwAuth) => {
+            const authHeader = wwwAuth
+              ? buildDigestAuth("PUT", audioPath, CAM.username, CAM.password, parseDigestHeader(wwwAuth))
+              : "Basic " + Buffer.from(`${CAM.username}:${CAM.password}`).toString("base64");
+            const sock = net.createConnection({ host: CAM.ip, port: 80 }, () => {
+              const reqHeaders =
+                `PUT ${audioPath} HTTP/1.1\r\n` +
+                `Host: ${CAM.ip}\r\n` +
+                `Authorization: ${authHeader}\r\n` +
+                `Content-Type: application/octet-stream\r\n` +
+                `Content-Length: 0\r\n` +
+                `Connection: keep-alive\r\n\r\n`;
+              sock.write(reqHeaders);
+              hikSock = sock;
+              console.log("[HKSV-Talkback] Raw unchunked audioData speaker stream OPEN -> Hikvision!");
+              while (pendingAudioChunks.length) {
+                try { sock.write(pendingAudioChunks.shift()); } catch (e) { break; }
+              }
+            });
+            sock.on("error", (err) => {
+              console.log(`[HKSV-Talkback] Socket error: ${err.message}`);
+              hikSock = null;
+            });
+            sock.on("close", () => { hikSock = null; });
+          })
+          .catch(() => { talkbackOpening = false; });
+      }
+
+      talkbackProc.stdout.on("data", (mp2Chunk) => {
+        if (hikSock && !hikSock.destroyed) {
+          try { hikSock.write(mp2Chunk); } catch (e) {}
+        } else {
+          pendingAudioChunks.push(mp2Chunk);
+          if (pendingAudioChunks.length > 30) pendingAudioChunks.shift();
+          openHikvisionSpeakerSocket();
         }
       });
 
-      this.ongoingSessions.set(sid, { proc, talkbackProc, getHikReq: () => hikAudioReq });
-      console.log(`[HKSV] Live SRTP stream started -> ${info.address}:${info.videoPort}`);
+      this.ongoingSessions.set(sid, { proc, talkbackProc, getHikSock: () => hikSock });
+      console.log(`[HKSV] Zero-lag SRTP stream started -> ${info.address}:${info.videoPort} (talkback UDP :${info.audioReturnPort})`);
       callback();
     } else if (request.type === StreamRequestTypes.RECONFIGURE) {
       callback();
@@ -601,7 +651,7 @@ class OmniSightStreamingDelegate {
       if (s) {
         try { s.proc.kill("SIGKILL"); } catch (e) {}
         try { s.talkbackProc.kill("SIGKILL"); } catch (e) {}
-        try { const hr = s.getHikReq(); if (hr) hr.end(); } catch (e) {}
+        try { const hs = s.getHikSock(); if (hs) hs.destroy(); } catch (e) {}
         hikvisionIsapiRequest("PUT", "/ISAPI/System/TwoWayAudio/channels/1/close").catch(() => {});
         this.ongoingSessions.delete(sid);
       }
