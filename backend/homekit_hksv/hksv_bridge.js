@@ -1096,7 +1096,7 @@ const statusState = () => {
     setup_uri: setupUri,
     hap_port: HAP_PORT,
     lan_ip: detectLanIp(),
-    pi_rtsp_source: CAM.rtspUrl,
+    pi_rtsp_source: CAM.rtspUrl.replace(/\/\/[^@]+@/, "//***@"),
     paired,
     hksv_icloud_ready: true,
     recording_active: recordingDelegate.active,
