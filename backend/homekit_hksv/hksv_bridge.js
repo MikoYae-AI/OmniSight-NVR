@@ -496,19 +496,21 @@ class OmniSightStreamingDelegate {
       const aBr = Math.max(16, Math.min(24, request.audio.max_bit_rate || 24));
       const aPktTime = request.audio.packet_time || 20;
 
-      // Zero-latency direct RTSP -> SRTP (-vcodec copy, 0ms max_delay, 0ms audio filter lookahead,
-      // 2.5ms Opus lowdelay, constrained <=24k bitrate so Apple Home never drops audio).
+      // Ultra-low-latency direct UDP RTSP -> SRTP (-vcodec copy, muxdelay=0, muxpreload=0,
+      // flush_packets=1 on BOTH video & audio, zero -af lookahead buffer, 2.5ms Opus lowdelay).
       const args = [
         "-hide_banner", "-loglevel", "warning",
         "-fflags", "+nobuffer+discardcorrupt+flush_packets",
         "-flags", "low_delay",
         "-avioflags", "direct",
         "-max_delay", "0",
-        "-probesize", "32768", "-analyzeduration", "100000",
-        "-rtsp_transport", "tcp",
+        "-probesize", "131072", "-analyzeduration", "150000",
+        "-rtsp_transport", "udp",
         "-i", CAM.rtspUrl,
         "-map", "0:v:0",
         "-vcodec", "copy",
+        "-muxdelay", "0", "-muxpreload", "0",
+        "-flush_packets", "1",
         "-payload_type", String(vPt),
         "-ssrc", String(info.videoSSRC),
         "-f", "rtp",
@@ -516,7 +518,6 @@ class OmniSightStreamingDelegate {
         "-srtp_out_params", videoKey,
         `srtp://${info.address}:${info.videoPort}?rtcpport=${info.videoPort}&pkt_size=1316`,
         "-map", "0:a:0?",
-        "-af", `${LIVE_AUDIO_DSP},aresample=${aSr}:async=1000`,
         "-acodec", "libopus",
         "-application", "lowdelay",
         "-vbr", "constrained",
@@ -526,6 +527,7 @@ class OmniSightStreamingDelegate {
         "-ac", "1",
         "-ar", String(aSr),
         "-b:a", `${aBr}k`,
+        "-muxdelay", "0", "-muxpreload", "0",
         "-flush_packets", "1",
         "-payload_type", String(aPt),
         "-ssrc", String(info.audioSSRC),
@@ -543,48 +545,34 @@ class OmniSightStreamingDelegate {
         }
       });
 
-      // Return Two-Way Audio listener (binds 0.0.0.0 so iPhone LAN SRTP packets actually arrive!)
-      // Encodes iPhone Opus talkback -> 16kHz 64kbps MP2 matching Hikvision TwoWayAudioChannel.
-      const returnSdp = [
-        "v=0",
-        "o=- 0 0 IN IP4 0.0.0.0",
-        "s=HomeKit Talkback",
-        "c=IN IP4 0.0.0.0",
-        "t=0 0",
-        `m=audio ${info.audioReturnPort} RTP/AVP ${aPt}`,
-        `a=rtpmap:${aPt} opus/48000/2`,
-        `a=fmtp:${aPt} minptime=10;useinbandfec=1`,
-        `a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:${audioKey}`,
-      ].join("\r\n");
-
-      const talkbackProc = spawn(
-        FFMPEG_BIN,
-        [
-          "-hide_banner", "-loglevel", "warning",
-          "-fflags", "+nobuffer+flush_packets",
-          "-flags", "low_delay",
-          "-protocol_whitelist", "pipe,udp,rtp,crypto,srtp",
-          "-f", "sdp", "-i", "pipe:0",
-          "-acodec", "mp2", "-ar", "16000", "-ac", "1", "-b:a", "64k",
-          "-f", "mp2", "pipe:1",
-        ],
-        { stdio: ["pipe", "pipe", "pipe"] }
-      );
-      talkbackProc.stderr.on("data", (d) => {
-        const msg = d.toString().trim();
-        if (msg && !msg.includes("Non-monotonous")) {
-          console.log(`[HKSV-Talkback-FFmpeg] ${msg.slice(0, 180)}`);
-        }
-      });
-      try {
-        talkbackProc.stdin.write(returnSdp);
-        talkbackProc.stdin.end();
-      } catch (e) {}
-
-      // Pipe iPhone talkback MP2 frames to Hikvision speaker via Digest-auth unchunked raw socket PUT
+      // Always-alive Node UDP listener on audioReturnPort (never times out while waiting for Talk!)
+      // Spawns FFmpeg SRTP->MP2 decoder + Hikvision speaker socket on-demand the instant iPhone sends mic audio.
+      let talkbackProc = null;
+      let localDecoderPort = 0;
       let talkbackOpening = false;
       let hikSock = null;
       let pendingAudioChunks = [];
+      let idleCloseTimer = null;
+      let loggedFirstPacket = false;
+
+      const udpListener = dgram.createSocket("udp4");
+      const udpForwarder = dgram.createSocket("udp4");
+
+      function closeSpeakerSession() {
+        if (idleCloseTimer) { clearTimeout(idleCloseTimer); idleCloseTimer = null; }
+        if (hikSock) {
+          try { hikSock.destroy(); } catch (e) {}
+          hikSock = null;
+        }
+        talkbackOpening = false;
+        pendingAudioChunks = [];
+        if (talkbackProc) {
+          try { talkbackProc.kill("SIGKILL"); } catch (e) {}
+          talkbackProc = null;
+        }
+        localDecoderPort = 0;
+        hikvisionIsapiRequest("PUT", "/ISAPI/System/TwoWayAudio/channels/1/close").catch(() => {});
+      }
 
       function openHikvisionSpeakerSocket() {
         if (talkbackOpening) return;
@@ -593,7 +581,6 @@ class OmniSightStreamingDelegate {
         hikvisionIsapiRequest("PUT", "/ISAPI/System/TwoWayAudio/channels/1/open")
           .then((openRes) => {
             console.log(`[HKSV-Talkback] Hikvision /open HTTP ${openRes.status}`);
-            // Probe audioData once to grab a fresh Digest nonce
             return new Promise((resolve) => {
               const p = http.request({ host: CAM.ip, port: 80, path: audioPath, method: "PUT", timeout: 3000 }, (r) => {
                 r.resume();
@@ -617,7 +604,7 @@ class OmniSightStreamingDelegate {
                 `Connection: keep-alive\r\n\r\n`;
               sock.write(reqHeaders);
               hikSock = sock;
-              console.log("[HKSV-Talkback] Raw unchunked audioData speaker stream OPEN -> Hikvision!");
+              console.log("[HKSV-Talkback] Speaker audioData stream OPEN -> Hikvision!");
               while (pendingAudioChunks.length) {
                 try { sock.write(pendingAudioChunks.shift()); } catch (e) { break; }
               }
@@ -631,18 +618,97 @@ class OmniSightStreamingDelegate {
           .catch(() => { talkbackOpening = false; });
       }
 
-      talkbackProc.stdout.on("data", (mp2Chunk) => {
-        if (hikSock && !hikSock.destroyed) {
-          try { hikSock.write(mp2Chunk); } catch (e) {}
-        } else {
-          pendingAudioChunks.push(mp2Chunk);
-          if (pendingAudioChunks.length > 30) pendingAudioChunks.shift();
-          openHikvisionSpeakerSocket();
-        }
-      });
+      async function ensureTalkbackDecoder() {
+        if (talkbackProc && localDecoderPort) return localDecoderPort;
+        const decPort = await allocateUdpPort();
+        localDecoderPort = decPort;
+        const returnSdp = [
+          "v=0",
+          "o=- 0 0 IN IP4 127.0.0.1",
+          "s=HomeKit Talkback",
+          "c=IN IP4 127.0.0.1",
+          "t=0 0",
+          `m=audio ${decPort} RTP/AVP ${aPt}`,
+          `a=rtpmap:${aPt} opus/48000/2`,
+          `a=fmtp:${aPt} minptime=10;useinbandfec=1`,
+          `a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:${audioKey}`,
+        ].join("\r\n");
 
-      this.ongoingSessions.set(sid, { proc, talkbackProc, getHikSock: () => hikSock });
-      console.log(`[HKSV] Zero-lag SRTP stream started -> ${info.address}:${info.videoPort} (talkback UDP :${info.audioReturnPort})`);
+        const tp = spawn(
+          FFMPEG_BIN,
+          [
+            "-hide_banner", "-loglevel", "warning",
+            "-fflags", "+nobuffer+flush_packets",
+            "-flags", "low_delay",
+            "-protocol_whitelist", "pipe,udp,rtp,crypto,srtp",
+            "-f", "sdp", "-i", "pipe:0",
+            "-acodec", "mp2", "-ar", "16000", "-ac", "1", "-b:a", "64k",
+            "-f", "mp2", "pipe:1",
+          ],
+          { stdio: ["pipe", "pipe", "pipe"] }
+        );
+        talkbackProc = tp;
+        tp.stderr.on("data", (d) => {
+          const msg = d.toString().trim();
+          if (msg && !msg.includes("Non-monotonous")) {
+            console.log(`[HKSV-Talkback-FFmpeg] ${msg.slice(0, 180)}`);
+          }
+        });
+        tp.stdout.on("data", (mp2Chunk) => {
+          if (hikSock && !hikSock.destroyed) {
+            try { hikSock.write(mp2Chunk); } catch (e) {}
+          } else {
+            pendingAudioChunks.push(mp2Chunk);
+            if (pendingAudioChunks.length > 30) pendingAudioChunks.shift();
+            openHikvisionSpeakerSocket();
+          }
+        });
+        tp.on("close", () => {
+          if (talkbackProc === tp) {
+            talkbackProc = null;
+            localDecoderPort = 0;
+          }
+        });
+        try {
+          tp.stdin.write(returnSdp);
+          tp.stdin.end();
+        } catch (e) {}
+        return decPort;
+      }
+
+      udpListener.on("message", (msg, rinfo) => {
+        // Ignore tiny RTCP receiver reports (payload types 200-204); forward real SRTP audio packets
+        const pt = msg.length > 1 ? msg[1] & 0x7f : 0;
+        const fullPt = msg.length > 1 ? msg[1] : 0;
+        if (fullPt >= 200 && fullPt <= 204) return;
+        if (!loggedFirstPacket) {
+          loggedFirstPacket = true;
+          console.log(`[HKSV-Talkback] Received iPhone mic SRTP packet (${msg.length}B, PT=${pt}) from ${rinfo.address}:${rinfo.port}`);
+        }
+        if (idleCloseTimer) clearTimeout(idleCloseTimer);
+        idleCloseTimer = setTimeout(() => {
+          loggedFirstPacket = false;
+          closeSpeakerSession();
+        }, 4000);
+
+        ensureTalkbackDecoder().then((decPort) => {
+          if (decPort) {
+            try { udpForwarder.send(msg, decPort, "127.0.0.1"); } catch (e) {}
+          }
+        }).catch(() => {});
+      });
+      udpListener.on("error", (err) => console.log(`[HKSV-Talkback] UDP error: ${err.message}`));
+      udpListener.bind(info.audioReturnPort, "0.0.0.0");
+
+      this.ongoingSessions.set(sid, {
+        proc,
+        cleanup: () => {
+          closeSpeakerSession();
+          try { udpListener.close(); } catch (e) {}
+          try { udpForwarder.close(); } catch (e) {}
+        },
+      });
+      console.log(`[HKSV] Ultra-low-lag UDP SRTP stream started -> ${info.address}:${info.videoPort} (talkback UDP :${info.audioReturnPort})`);
       callback();
     } else if (request.type === StreamRequestTypes.RECONFIGURE) {
       callback();
@@ -650,9 +716,7 @@ class OmniSightStreamingDelegate {
       const s = this.ongoingSessions.get(sid);
       if (s) {
         try { s.proc.kill("SIGKILL"); } catch (e) {}
-        try { s.talkbackProc.kill("SIGKILL"); } catch (e) {}
-        try { const hs = s.getHikSock(); if (hs) hs.destroy(); } catch (e) {}
-        hikvisionIsapiRequest("PUT", "/ISAPI/System/TwoWayAudio/channels/1/close").catch(() => {});
+        try { if (s.cleanup) s.cleanup(); } catch (e) {}
         this.ongoingSessions.delete(sid);
       }
       this.pendingSessions.delete(sid);
