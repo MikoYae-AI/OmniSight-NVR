@@ -1,7 +1,7 @@
 {
-  "cloud_url": "https://reasonable-plc-stream-genetics.trycloudflare.com",
+  "cloud_url": "https://mass-shows-hardcover-boulevard.trycloudflare.com",
   "relay_ip": "192.168.1.7",
   "local_url": "http://192.168.1.7:8080",
   "directory_url": "http://192.168.1.7:8080/OmniSight-NVR/",
-  "updated_at": 1798709782
+  "updated_at": 1798834574
 }
