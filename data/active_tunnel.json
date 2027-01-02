@@ -1,7 +1,7 @@
 {
-  "cloud_url": "https://mass-shows-hardcover-boulevard.trycloudflare.com",
+  "cloud_url": "https://acrylic-playback-imperial-dash.trycloudflare.com",
   "relay_ip": "192.168.1.7",
   "local_url": "http://192.168.1.7:8080",
   "directory_url": "http://192.168.1.7:8080/OmniSight-NVR/",
-  "updated_at": 1798834574
+  "updated_at": 1798860560
 }
